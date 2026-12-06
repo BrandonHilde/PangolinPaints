@@ -3,6 +3,7 @@ package pangolin
 import "core:fmt"
 import "core:math"
 import "core:reflect"
+import "core:strconv"
 import "core:strings"
 
 // Node macros: Paints' side. The graph, its file format and the interpreter are shared (shared_macro.odin,
@@ -197,6 +198,7 @@ MACRO_CMD_EXCLUDED := [?]Cmd {
 	.Macro_Record, .Macros, .Macro_Import, .Macro_Editor, .Recent_Clear, .Layer_Effects, .Layer_Fx_Apply,
 }
 
+FLIP_DIRS := [2]string{"horizontal", "vertical"}
 SEL_MODES := [4]string{"replace", "add", "subtract", "intersect"}
 SEL_UNITS := [2]string{"pixels", "percent"}
 LAYER_PICKS := [7]string{"name", "above", "below", "top", "bottom", "number", "all named"}
@@ -315,6 +317,9 @@ macro_catalogue_build :: proc() {
 	node("sel.Feather", "Feather Selection", "Select", cmd_help(.Feather), num("px", "Radius", 1, 500, 10, " px", "How wide the soft edge of the selection is, in canvas pixels."))
 	node("sel.Grow", "Grow Selection", "Select", cmd_help(.Grow), num("px", "Radius", 1, 500, 5, " px", "How far the edge of the selection moves outward, in canvas pixels."))
 	node("sel.Shrink", "Shrink Selection", "Select", cmd_help(.Shrink), num("px", "Radius", 1, 500, 5, " px", "How far the edge of the selection moves inward, in canvas pixels."))
+	node("sel.Polygon", "Select Polygon", "Select", "Select the inside of a polygon given by its corners, like the lasso with straight sides.",
+		text_setting("points", "Corners", "0,0 100,0 50,100", "The corners in order, as x,y pairs separated by spaces: \"10,10 200,40 120,180\". Three or more; the last joins back to the first."),
+		choice("units", "Units", units, 0, "Canvas pixels, or percent of the canvas size."), choice("mode", "Mode", modes, 0, MODE_TIP))
 
 	// edit and colors
 	node("edit.Fill", "Fill with Color", "Edit", "Fill the selection, or the whole layer, with a color.", color("color", "Color", {0, 0, 0, 255}, "The fill color."))
@@ -352,6 +357,13 @@ macro_catalogue_build :: proc() {
 	node("layer.Visible", "Show or Hide Layer", "Layer", "Show or hide the active layer.", flag("visible", "Visible", true, "Show the layer. A hidden layer can't be painted on and isn't exported."))
 	node("layer.Lock", "Lock Layer", "Layer", "Lock or unlock the active layer.", flag("locked", "Locked", true, "Protect the layer from painting and other changes."))
 	node("layer.Rename", "Rename Layer", "Layer", "Give the active layer a new name.", text_setting("name", "Name", "Layer", "The layer's name in the layer list."))
+
+	node("layer.Offset", "Move Layer", "Layer", "Move the active layer's pixels, and its mask, by a number of canvas pixels. What moves past the edge of the canvas is cut off. A text layer moves its text.",
+		num("dx", "Right", -100000, 100000, 0, " px", "How far to move it right. Negative moves it left."),
+		num("dy", "Down", -100000, 100000, 0, " px", "How far to move it down. Negative moves it up."))
+	node("layer.Flip", "Flip Layer", "Layer", "Mirror the active layer alone, and its mask, around a line: the middle of the canvas, or any line you give, such as a waterline for a reflection.",
+		choice("direction", "Direction", FLIP_DIRS[:], 1, "horizontal swaps left and right around a vertical line; vertical swaps top and bottom around a horizontal line."),
+		num("at", "Around", -1, 100000, -1, " px", "Where the line is: its x for horizontal, its y for vertical, in canvas pixels. -1 is the middle of the canvas."))
 
 	// frames
 	node("frame.Go", "Go to Frame", "Frame", "Show a frame by its number.", num("frame", "Frame", 1, 10000, 1, "", "The frame's number: 1 is the first."))
@@ -521,6 +533,42 @@ macro_exec :: proc(def: ^Macro_Def, args: []Macro_Value) -> (ok: bool, msg: stri
 		case "layer.Rename":
 			name_set(&l.name, strings.trim_space(args[0].text))
 		}
+		}
+		doc_touch_all(d)
+	case "sel.Polygon":
+		pts := make([dynamic]Vec2, context.temp_allocator)
+		pct := macro_int(args, 1) == 1
+		for f in strings.fields(args[0].text, context.temp_allocator) {
+			xs, _, ys := strings.partition(f, ",")
+			x, xok := strconv.parse_f64(xs)
+			y, yok := strconv.parse_f64(ys)
+			if !xok || !yok do return false, fmt.tprintf("%q isn't a corner: write them as x,y x,y ...", f)
+			if pct do x, y = x * f64(d.w) / 100, y * f64(d.h) / 100
+			append(&pts, Vec2{f32(x), f32(y)})
+		}
+		if len(pts) < 3 do return false, "a polygon needs three corners or more"
+		shape := sel_polygon(d.w, d.h, pts[:])
+		defer delete(shape)
+		history_push(d)
+		doc_sel_set(d, sel_combine(d.sel != nil ? d.sel.v : nil, shape, Sel_Mode(clamp(macro_int(args, 2), 0, len(Sel_Mode) - 1))))
+	case "layer.Offset", "layer.Flip":
+		l := &d.layers[d.active_layer]
+		if l.is_group do return false, "the active layer is a group: pick a layer in it"
+		if l.locked do return false, "the layer is locked"
+		if l.shape != nil do return false, "the active layer is a vector layer: rasterize it first (cmd.Layer_Rasterize)"
+		if l.text.on && def.id == "layer.Flip" do return false, "a text layer can't be mirrored: turn it into pixels first (cmd.Layer_Rasterize)"
+		history_push(d)
+		if l.text.on {
+			l.text.x += f32(macro_int(args, 0))
+			l.text.y += f32(macro_int(args, 1))
+			text_render_layer(d, d.active_layer)
+		} else if def.id == "layer.Offset" {
+			layer_remap(d, l, macro_int(args, 0), macro_int(args, 1), -1, 0)
+		} else {
+			at := args[1].num
+			vert := macro_int(args, 0) == 1
+			if at < 0 do at = f64(vert ? d.h : d.w) / 2
+			layer_remap(d, l, 0, 0, vert ? 1 : 0, at)
 		}
 		doc_touch_all(d)
 	case "frame.Go":
@@ -771,7 +819,7 @@ macro_begin :: proc() -> (ok: bool, msg: string) {
 		macro_doc = doc
 		return true, ""
 	}
-	if dialog.kind != .None do return false, "close the open window first"
+	if dialog.kind != .None do return false, mcp_window_open(dialog.kind)
 	tools_commit_pending()
 	stop_playback()
 	history_push(doc)
@@ -963,4 +1011,29 @@ dlg_macros :: proc() {
 	if ok || IsKeyPressed(.ESCAPE) {
 		dialog_close()
 	}
+}
+
+// Moves a layer's pixels and mask by (dx, dy), or with `flip` 0 / 1 mirrors them around the vertical line x = `at` /
+// the horizontal line y = `at` (canvas pixels; a pixel's middle is at +0.5). Pixels that land off the canvas are lost.
+@(private = "file")
+layer_remap :: proc(d: ^Doc, l: ^Layer, dx, dy, flip: int, at: f64) {
+	w, h := d.w, d.h
+	remap :: proc(g: ^Tiles, w, h, dx, dy, flip: int, at: f64, empty: Color) {
+		src := make([]Color, w * h)
+		defer delete(src)
+		out := make([]Color, w * h)
+		defer delete(out)
+		tiles_to_buf(g, w, h, src, empty)
+		for y in 0 ..< h {
+			for x in 0 ..< w {
+				sx, sy := x - dx, y - dy
+				if flip == 0 do sx = int(math.floor(2 * at - (f64(x) + 0.5)))
+				if flip == 1 do sy = int(math.floor(2 * at - (f64(y) + 0.5)))
+				out[y * w + x] = sx >= 0 && sy >= 0 && sx < w && sy < h ? src[sy * w + sx] : empty
+			}
+		}
+		tiles_from_buf(g, w, h, out, empty)
+	}
+	remap(&l.pix, w, h, dx, dy, flip, at, {})
+	if l.has_mask do remap(&l.mask, w, h, dx, dy, flip, at, MASK_EMPTY)
 }

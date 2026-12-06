@@ -625,7 +625,7 @@ dlg_brush_settings :: proc() {
 BG_MODE_NAMES := [?]string{"Checkerboard", "Black", "White", "Grey"}
 
 dlg_prefs :: proc() {
-	c := dialog_frame("Preferences", 290, 112)
+	c := dialog_frame("Preferences", 330, 112 + 8 + API_PREFS_H)
 	y := c.y
 	BG_TIP :: "What shows through where a painting is transparent. It is only a display: your painting and exports are not affected."
 	tip_text(c.x, y + 3, "Transparency shown as", C_TEXT, {"Transparency", BG_TIP})
@@ -636,6 +636,8 @@ dlg_prefs :: proc() {
 	checkbox(c.x, y, "Pixel grid at high zoom", &show_pixel_grid, {"Pixel grid", cmd_help(.Toggle_Pixel_Grid)})
 	y += 16
 	checkbox(c.x, y, "Show navigator", &show_navigator, {"Navigator", cmd_help(.Toggle_Navigator)})
+	y += 24
+	api_prefs_ui(c.x, y, c.w)
 	ok, cancel := dialog_buttons(c, "Use these preferences (Enter).")
 	if cancel {
 		dialog_close()

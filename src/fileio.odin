@@ -143,7 +143,7 @@ when ODIN_OS != .Windows {
 	}
 
 	run_dialog :: proc(cmd: []string) -> (stdout: string, exit_code: int, err: os.Error) {
-		state, out, _ := os.process_exec({command = cmd}, context.temp_allocator) or_return
+		state, out := process_exec_responsive(cmd) or_return // the window keeps answering while the picker is open
 		return string(out), state.exit_code, nil
 	}
 

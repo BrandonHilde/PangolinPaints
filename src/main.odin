@@ -140,6 +140,7 @@ main :: proc() {
 	drags := make([dynamic]Script_Drag)
 	files_arg := ""
 	open_args := make([dynamic]string)
+	mcp_arg, mcp_show := false, false // --mcp: serve AI agents over stdin/stdout; --show: with the window open
 	args := os.args
 	for i := 1; i < len(args); i += 1 {
 		a := args[i]
@@ -241,11 +242,18 @@ main :: proc() {
 			os.exit(bench())
 		case a == "--selftest":
 			os.exit(selftest())
+		case a == "--mcp":
+			mcp_arg = true
+		case a == "--show":
+			mcp_show = true
 		case:
 			append(&open_args, a)
 		}
 	}
 
+	if mcp_arg && !mcp_show {
+		os.exit(mcp_headless(open_args[:]))
+	}
 	if !gfx_init(APP_NAME, shot_path != "", win_w, win_h) {
 		fmt.eprintln("could not start SDL:", gfx_error())
 		os.exit(1)
@@ -294,6 +302,8 @@ main :: proc() {
 	}
 	frame_no := 0
 	last_title: string
+	if mcp_arg do mcp_start()
+	api_apply() // Preferences > Local API access
 
 	for !want_quit {
 		free_all(context.temp_allocator)
@@ -367,6 +377,12 @@ main :: proc() {
 
 		text_update()
 		shortcuts_update()
+		// an AI agent's requests (--mcp --show); when it disconnects the window closes as usual, asking about unsaved work
+		if mcp_arg && !mcp_poll() {
+			mcp_arg = false
+			request_quit()
+		}
+		api_poll() // the same, from agents using the local API
 		fx_update(doc) // live layer effects that are out of date
 		// never more than one frame at a time: the first time round, frames take a while to prepare,
 		// and each should still get its turn so the next round can run at full speed

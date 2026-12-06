@@ -33,6 +33,12 @@ take it on), `--size WxH`, `--scale N` (UI scale in percent for this run: not sa
 `--crop x,y,w,h` (the part of the window `--shot` saves), `--type "frame:text;frame:ENTER"` (typing on those frames, for checking
 text fields with `--shot`), `--convert in out` (opens one file, saves it as the other and exits, with no window).
 
+`--mcp` serves AI agents over stdin/stdout (the Model Context Protocol, see the [guide](GUIDE.md#ai-agents)), with no
+window; add `--show` for the window too. Edit > Preferences > Local API access serves the same tools from the open app
+over HTTP. The server is `libs/shared/src/mcp.odin` and `api.odin`; Paints' side (document tools, strokes,
+fill, gradient, text) is `src/mcp_app.odin`. To try it by hand, pipe JSON-RPC lines in:
+`printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | ./PangolinPaints --mcp`.
+
 Icons are SVG files in `assets/icons` (24 x 24, drawn in `currentColor` with round-capped 2 px strokes) and the logo is
 `assets/icon`; both are built into the executable and rasterised at the screen's resolution by `src/svg.odin`.
 

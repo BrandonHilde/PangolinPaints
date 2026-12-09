@@ -372,20 +372,27 @@ dlg_canvas_size :: proc() {
 	}
 }
 
+// Turns the painting, or with dialog.flag the selected layers (Layer > Rotate Layers by Angle).
 dlg_rotate :: proc() {
-	c := dialog_frame("Rotate Image", 260, 100)
+	layers := dialog.flag
+	c := dialog_frame(layers ? "Rotate Layers" : "Rotate Image", 280, 100)
 	y := c.y
-	row_int(c, y, "Angle (deg, CW)", &dialog.a, -359, 359, "How far to turn the painting, clockwise. Negative angles turn it counter-clockwise.")
+	row_int(c, y, "Angle (deg, CW)", &dialog.a, -359, 359, layers ? "How far to turn the layers, clockwise. Negative angles turn them counter-clockwise." : "How far to turn the painting, clockwise. Negative angles turn it counter-clockwise.")
 	y += 20
-	text(c.x, y + 3, "The canvas grows to fit the rotated image.", C_TEXT_DIM)
-	ok, cancel := dialog_buttons(c, "Rotate the painting (Enter).")
+	text(c.x, y + 3, layers ? "They turn around their middle; the canvas stays." : "The canvas grows to fit the rotated image.", C_TEXT_DIM)
+	ok, cancel := dialog_buttons(c, layers ? "Rotate the selected layers (Enter)." : "Rotate the painting (Enter).")
 	if cancel {
 		dialog_close()
 	}
 	if ok {
 		if dialog.a % 360 != 0 {
-			doc_rotate_any(doc, f32(dialog.a))
-			macro_record("image.Rotate", "angle", fmt.tprint(dialog.a))
+			if layers {
+				if done, _ := layer_transform(doc, .Rot_Any, f32(dialog.a)); done do macro_record("layer.Rotate", "angle", fmt.tprint(dialog.a))
+				else do layer_transform_cmd(doc, .Rot_Any, f32(dialog.a))
+			} else {
+				doc_rotate_any(doc, f32(dialog.a))
+				macro_record("image.Rotate", "angle", fmt.tprint(dialog.a))
+			}
 		}
 		dialog_close()
 	}

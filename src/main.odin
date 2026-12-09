@@ -377,6 +377,7 @@ main :: proc() {
 
 		text_update()
 		shortcuts_update()
+		eraser_match_update() // (before the panels: the eraser's settings show the brush's)
 		// an AI agent's requests (--mcp --show); when it disconnects the window closes as usual, asking about unsaved work
 		if mcp_arg && !mcp_poll() {
 			mcp_arg = false

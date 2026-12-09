@@ -13,7 +13,9 @@ for building it yourself, [DEVELOPING.md](DEVELOPING.md).
   (wetness), runs dry over distance (paint load) and leaves bristle streaks. Presets: oil round, oil flat,
   wet blender, dry brush, palette knife, thick impasto, detail sable.
 - **Blending tools**: smudge (soft, hard, bristle), blur / sharpen, dodge / burn (shadows, midtones, highlights),
-  clone stamp (Alt+click source, aligned, optionally sampling all layers), eraser presets.
+  clone stamp (Alt+click source, aligned, optionally sampling all layers), eraser presets. The eraser's
+  **Match Last Brush** preset makes it the same as the brush you painted with last (Brush or Oil Paint): tip, size,
+  hardness, grain and pressure. It keeps following that brush as you change it, until you pick another eraser preset.
 - **Your own presets**: every brush tool, the text tool, Smart Select (curves included) and every effect dialog has a
   preset list. Its `...` menu saves the current settings as a preset of your own, and updates, reverts, renames or
   deletes one. Picking a preset again puts its settings back. The Brush Settings window (F5) has the preset list too,
@@ -90,6 +92,12 @@ for building it yourself, [DEVELOPING.md](DEVELOPING.md).
   dodge/burn, hue, saturation, color, luminosity, ...) plus Erase, which cuts the layer's shape out of everything
   below it (e.g. knock text out of a painting), lock, lock transparency, layer masks (paint black to hide,
   white to reveal; from selection; apply or delete), merge down, flatten, layer via copy/cut, thumbnails.
+  **Flip and rotate layers**: Layer > Flip Layer Horizontal / Vertical, Rotate Layer 90 CW / 90 CCW / 180 and Rotate
+  Layer by Angle (also on a layer's right-click menu) change the active layer, or every selected layer, and leave the
+  rest of the painting and the canvas alone; a selected group stands for the layers in it. They turn together around
+  the middle of what they hold, so the picture stays in place, and masks go along. Vector layers stay vector; a text
+  layer becomes pixels. Only the current frame changes, and what ends up past the canvas edge is cut off. Image >
+  Rotate and Flip still do the whole painting.
   **Several layers at once**: Ctrl-click layers in the list to select them, Shift-click for a run of rows, or Layer >
   Select All Layers (Ctrl+Alt+A). Group (Ctrl+G), Merge (Ctrl+E), Duplicate and Delete then work on all of them, and
   right-clicking one of them offers Merge and Group. A plain click, or Layer > Deselect Layers, selects one layer again.

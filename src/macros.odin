@@ -145,6 +145,11 @@ MACRO_CMDS := [?]Macro_Cmd {
 	{.Layer_Select_All, "Layer", "Select All Layers"},
 	{.Layer_Deselect, "Layer", "Deselect All Layers"},
 	{.Layer_Channels, "Layer", "Expose Color Channels"},
+	{.Layer_Flip_H, "Layer", "Flip Layers Horizontal"},
+	{.Layer_Flip_V, "Layer", "Flip Layers Vertical"},
+	{.Layer_Rotate_CW, "Layer", "Rotate Layers 90 CW"},
+	{.Layer_Rotate_CCW, "Layer", "Rotate Layers 90 CCW"},
+	{.Layer_Rotate_180, "Layer", "Rotate Layers 180"},
 	{.Channels_Raw, "Layer", "Raw Channel View"},
 	{.Mask_Add, "Layer", "Add Layer Mask"},
 	{.Mask_From_Sel, "Layer", "Mask from Selection"},
@@ -183,6 +188,7 @@ MACRO_CMD_NODES := [?]struct {
 	{.Image_Size, "image.Size"},
 	{.Canvas_Size, "image.Canvas_Size"},
 	{.Rotate_Any, "image.Rotate"},
+	{.Layer_Rotate_Any, "layer.Rotate"},
 	{.Layer_Props, "layer.Opacity"},
 	{.Export, "file.Export"},
 	{.Save, "file.Save"},
@@ -365,6 +371,8 @@ macro_catalogue_build :: proc() {
 		choice("direction", "Direction", FLIP_DIRS[:], 1, "horizontal swaps left and right around a vertical line; vertical swaps top and bottom around a horizontal line."),
 		num("at", "Around", -1, 100000, -1, " px", "Where the line is: its x for horizontal, its y for vertical, in canvas pixels. -1 is the middle of the canvas."))
 
+	node("layer.Rotate", "Rotate Layers by Angle", "Layer", cmd_help(.Layer_Rotate_Any), num("angle", "Angle", -359, 359, 90, " deg", "How far to turn the layers, clockwise. Negative angles turn them counter-clockwise."))
+
 	// frames
 	node("frame.Go", "Go to Frame", "Frame", "Show a frame by its number.", num("frame", "Frame", 1, 10000, 1, "", "The frame's number: 1 is the first."))
 
@@ -473,6 +481,11 @@ macro_exec :: proc(def: ^Macro_Def, args: []Macro_Value) -> (ok: bool, msg: stri
 	case "image.Rotate":
 		a := macro_int(args, 0)
 		if a % 360 != 0 do doc_rotate_any(d, f32(a))
+	case "layer.Rotate":
+		a := macro_int(args, 0)
+		if a % 360 != 0 {
+			if ok, why := layer_transform(d, .Rot_Any, f32(a)); !ok do return false, why
+		}
 	case "layer.Pick":
 		i := d.active_layer
 		add := macro_bool(args, 3)

@@ -204,6 +204,8 @@ menu_build :: proc(idx: int) {
 		item("Move Down", cmd = .Layer_Down)
 		item(multi ? "Merge Selected Layers" : (l.is_group ? "Merge Group" : "Merge Down"), cmd = .Layer_Merge, enabled = multi || l.is_group || layer_merge_target(d) >= 0)
 		popup_sep()
+		layer_xform_items(multi || l.is_group)
+		popup_sep()
 		item("Convert Text to Path", cmd = .Layer_Text_To_Path, enabled = l.text.on)
 		item("Rasterize Layer", cmd = .Layer_Rasterize, enabled = l.text.on || l.shape != nil)
 		popup_sep()
@@ -699,7 +701,9 @@ options_brush :: proc(t: Tool) {
 	b := &brushes[t]
 	// presets for this tool: the built-in ones and the user's
 	cv := brush_to_ints(b^)
-	if v, ok := preset_bar(brush_kind(t), brush_builtins(t), &brush_preset[t], cv[:], tip = {"Brush preset", "A ready-made brush for this tool, or one you saved. Picking one replaces all this tool's settings. The ... menu saves your own."}); ok {
+	ptip := Tip{"Brush preset", "A ready-made brush for this tool, or one you saved. Picking one replaces all this tool's settings. The ... menu saves your own."}
+	if t == .Eraser do ptip.desc = "A ready-made eraser, or one you saved. Picking one replaces all the eraser's settings. Match Last Brush makes the eraser the same as the brush you painted with last, tip, size and all, and keeps it that way when the brush changes. The ... menu saves your own."
+	if v, ok := preset_bar(brush_kind(t), brush_builtins(t), &brush_preset[t], cv[:], tip = ptip); ok {
 		b^ = brush_from_ints(brush_default(t), v.vals)
 	}
 	oslider("Size", 92, &b.size, 1, BRUSH_MAX, {"Brush size ([ and ])", HELP_SIZE}, "px", 2.5)
@@ -1317,6 +1321,8 @@ panel_layer_list :: proc(list: Rect) {
 			popup_item("Duplicate Selected Layers", cmd = .Layer_Dup)
 			popup_item("Delete Selected Layers", cmd = .Layer_Del, enabled = len(layers_selected_roots(d)) < len(d.layers))
 			popup_sep()
+			layer_xform_items(true)
+			popup_sep()
 			popup_item("Select All Layers", cmd = .Layer_Select_All)
 			popup_item("Deselect Layers", cmd = .Layer_Deselect)
 		} else if ui_hover(row) && ui_hover(list) && ui.released[1] && !popup.open {
@@ -1333,6 +1339,8 @@ panel_layer_list :: proc(list: Rect) {
 			popup_item(ly.is_group ? "Duplicate Group" : "Duplicate Layer", cmd = .Layer_Dup)
 			popup_item(ly.is_group ? "Delete Group" : "Delete Layer", cmd = .Layer_Del, enabled = li - layer_span_start(d.layers[:], li) + 1 < len(d.layers))
 			popup_item(ly.is_group ? "Merge Group" : "Merge Down", cmd = .Layer_Merge, enabled = ly.is_group || layer_merge_target(d) >= 0)
+			popup_sep()
+			layer_xform_items(ly.is_group)
 			popup_sep()
 			popup_item("New Group", cmd = .Layer_Group_New)
 			popup_item("Group Layer", cmd = .Layer_Group)

@@ -1637,6 +1637,92 @@ selftest :: proc() -> int {
 		delete(pm)
 	}
 
+	// --- flipping and turning layers ------------------------------------------------
+	{
+		d := fresh(100, 60, {})
+		tiles_set(&d.layers[0].pix, 50, 50, blue, {})
+		doc_add_layer(d)
+		check(d.active_layer == 1, "a new layer is active")
+		// an L on layer 1: the box around it is x 10..11, y 10..12
+		tiles_set(&d.layers[1].pix, 10, 10, red, {})
+		tiles_set(&d.layers[1].pix, 11, 10, red, {})
+		tiles_set(&d.layers[1].pix, 10, 12, blue, {})
+		ok, _ := layer_transform(d, .Flip_H)
+		check(ok && px(d, 1, 10, 10) == red && px(d, 1, 11, 10) == red && px(d, 1, 11, 12) == blue && px(d, 1, 10, 12).a == 0, "a layer flips around the middle of what it holds")
+		check(px(d, 0, 50, 50) == blue, "flipping a layer leaves the others")
+		history_undo(d)
+		check(px(d, 1, 10, 12) == blue && px(d, 1, 11, 12).a == 0, "undo puts the flipped layer back")
+		layer_transform(d, .Flip_V)
+		check(px(d, 1, 10, 12) == red && px(d, 1, 11, 12) == red && px(d, 1, 10, 10) == blue, "a vertical layer flip")
+		history_undo(d)
+		// 2 wide and 3 tall turns into 3 wide and 2 tall around the same middle: the top left goes top right
+		layer_transform(d, .Rot_CW)
+		check(px(d, 1, 11, 10) == red && px(d, 1, 11, 11) == red && px(d, 1, 9, 10) == blue && px(d, 1, 10, 12).a == 0, "a layer turns a quarter clockwise")
+		layer_transform(d, .Rot_CCW)
+		check(px(d, 1, 10, 10) == red && px(d, 1, 11, 10) == red && px(d, 1, 10, 12) == blue && px(d, 1, 9, 10).a == 0, "and back counter-clockwise")
+		layer_transform(d, .Rot_180)
+		check(px(d, 1, 11, 12) == red && px(d, 1, 10, 12) == red && px(d, 1, 11, 10) == blue, "a layer turns upside down")
+		layer_transform(d, .Rot_Any, 180)
+		check(px(d, 1, 10, 10) == red && px(d, 1, 10, 12) == blue, "a turn by 180 degrees matches the quarter turns")
+		for _ in 0 ..< 4 do history_undo(d)
+		// with both selected they flip as one, around the middle of everything they hold
+		layer_sel_add(d, 0)
+		check(len(layers_selected(d)) == 2, "two layers selected")
+		layer_transform(d, .Flip_H)
+		check(px(d, 0, 10, 50) == blue && px(d, 1, 50, 10) == red && px(d, 1, 50, 12) == blue, "selected layers flip together")
+		history_undo(d)
+		d.layers[0].locked = true
+		layer_transform(d, .Flip_H)
+		check(px(d, 0, 50, 50) == blue && px(d, 1, 11, 12) == blue && px(d, 1, 10, 12).a == 0, "a locked layer is left alone, the others flip")
+		history_undo(d)
+		d.layers[1].locked = true
+		ok, _ = layer_transform(d, .Flip_H)
+		check(!ok, "nothing flips when every selected layer is locked")
+		d.layers[0].locked, d.layers[1].locked = false, false
+		// a mask goes along
+		layer_sel_clear(d)
+		d.active_layer = 1
+		doc_add_mask(d, false)
+		tiles_set(&d.layers[1].mask, 10, 12, Color{0, 0, 0, 255}, MASK_EMPTY)
+		layer_transform(d, .Flip_H)
+		check(tiles_get(&d.layers[1].mask, 11, 12, MASK_EMPTY).r == 0 && tiles_get(&d.layers[1].mask, 10, 12, MASK_EMPTY).r == 255, "a layer's mask flips with it")
+		check(macro_def_find("layer.Rotate") != nil, "Rotate Layers by Angle is a macro node")
+	}
+
+	// --- the eraser's Match Last Brush ----------------------------------------------
+	{
+		brushes0, names0, tool0, last0 := brushes, brush_preset, cur_tool, last_brush_tool
+		b := brush_builtins(.Eraser)
+		check(len(b) > 1 && b[0].name == ERASER_MATCH, "the eraser's first preset is Match Last Brush")
+		brushes[.Brush].size, brushes[.Brush].tip, brushes[.Brush].grain = 77, .Chalk, 40
+		brushes[.Oil].size = 55
+		cur_tool = .Brush
+		name_set(&brush_preset[.Eraser], ERASER_MATCH)
+		eraser_match_update()
+		e := brushes[.Eraser]
+		check(e.size == 77 && e.tip == .Chalk && e.grain == 40, "Match Last Brush gives the eraser the brush's settings")
+		brushes[.Eraser].size = 12
+		eraser_match_update()
+		check(brushes[.Eraser].size == 12, "the eraser's own changes last while the brush stays the same")
+		brushes[.Brush].size = 90
+		eraser_match_update()
+		check(brushes[.Eraser].size == 90, "the eraser follows the brush when it changes")
+		cur_tool = .Oil
+		eraser_match_update()
+		check(brushes[.Eraser].size == 55 && last_brush_tool == .Oil, "picking the oil brush makes the eraser match it")
+		cur_tool = .Smudge
+		eraser_match_update()
+		check(last_brush_tool == .Oil, "other tools aren't the last brush")
+		name_set(&brush_preset[.Eraser], "Soft Eraser")
+		brushes[.Oil].size = 33
+		eraser_match_update()
+		check(brushes[.Eraser].size == 55, "another eraser preset stops following the brush")
+		eb: Brush
+		cur: Name
+		check(brush_from_preset(.Eraser, ERASER_MATCH, &eb, &cur) && eb.size == 33, "Match Last Brush is a preset by name too (workspaces, agents)")
+		brushes, brush_preset, cur_tool, last_brush_tool = brushes0, names0, tool0, last0
+	}
+
 	// --- macros ---------------------------------------------------------------------
 	{
 		// every command is a node, is stood in for by a node with settings, or is left out on purpose

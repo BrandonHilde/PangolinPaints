@@ -311,12 +311,38 @@ brush_kind :: proc(t: Tool) -> string {
 // The built-in presets of tool `t`, as the shared presets take them.
 brush_builtins :: proc(t: Tool) -> []Preset_Builtin {
 	out := make([dynamic]Preset_Builtin, context.temp_allocator)
+	if t == .Eraser {
+		v := brush_to_ints(brushes[last_brush_tool])
+		append(&out, Preset_Builtin{name = ERASER_MATCH, vals = slice.clone(v[:], context.temp_allocator)})
+	}
 	for &p in presets {
 		if p.tool != t do continue
 		v := brush_to_ints(p.b)
 		append(&out, Preset_Builtin{name = p.name, vals = slice.clone(v[:], context.temp_allocator)})
 	}
 	return out[:]
+}
+
+// "Match Last Brush", the eraser's first preset: the eraser takes every setting of the brush painted with last (the
+// Brush or Oil Paint tool, whichever was picked last): its tip, size, hardness, grain, opacity and pressure. While it
+// is the eraser's preset the eraser follows that brush: when the brush changes, or the other one is picked, the
+// eraser changes with it. Changes made to the eraser itself last until then; picking another preset stops following.
+ERASER_MATCH :: "Match Last Brush"
+
+last_brush_tool: Tool = .Brush
+@(private = "file")
+eraser_match_seen: [BRUSH_INTS]int
+@(private = "file")
+eraser_match_from: Tool
+
+// Once a frame: keeps last_brush_tool, and the eraser in step with it while its preset is Match Last Brush.
+eraser_match_update :: proc() {
+	if cur_tool == .Brush || cur_tool == .Oil do last_brush_tool = cur_tool
+	if name_str(&brush_preset[.Eraser]) != ERASER_MATCH do return
+	src := brush_to_ints(brushes[last_brush_tool])
+	if src == eraser_match_seen && last_brush_tool == eraser_match_from do return
+	eraser_match_seen, eraser_match_from = src, last_brush_tool
+	brushes[.Eraser] = brush_from_ints(brush_default(.Eraser), src[:])
 }
 
 // Sets `b` (tool `t`'s brush) and `name` from the preset called `name`, built-in or the user's; false if there is none.

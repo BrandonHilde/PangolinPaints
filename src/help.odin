@@ -78,6 +78,18 @@ cmd_help :: proc(c: Cmd) -> string {
 		return "Mirror the whole painting left to right."
 	case .Flip_V:
 		return "Mirror the whole painting top to bottom."
+	case .Layer_Flip_H:
+		return "Mirror the active layer, or all the selected layers, left to right, leaving the rest of the painting alone. A selected group flips the layers in it. They flip around the middle of what they hold, so the picture stays in place. Only the current frame changes."
+	case .Layer_Flip_V:
+		return "Mirror the active layer, or all the selected layers, top to bottom, leaving the rest of the painting alone. A selected group flips the layers in it. They flip around the middle of what they hold, so the picture stays in place. Only the current frame changes."
+	case .Layer_Rotate_CW:
+		return "Turn the active layer, or all the selected layers, a quarter turn clockwise, leaving the rest of the painting and the canvas alone. They turn around the middle of what they hold, masks go along, and what ends up past the canvas edge is cut off. Only the current frame changes."
+	case .Layer_Rotate_CCW:
+		return "Turn the active layer, or all the selected layers, a quarter turn counter-clockwise, leaving the rest of the painting and the canvas alone. They turn around the middle of what they hold, masks go along, and what ends up past the canvas edge is cut off. Only the current frame changes."
+	case .Layer_Rotate_180:
+		return "Turn the active layer, or all the selected layers, upside down, leaving the rest of the painting alone. They turn around the middle of what they hold, masks go along, and what ends up past the canvas edge is cut off. Only the current frame changes."
+	case .Layer_Rotate_Any:
+		return "Turn the active layer, or all the selected layers, by an angle you choose, leaving the rest of the painting and the canvas alone. They turn around the middle of what they hold, masks go along, and what ends up past the canvas edge is cut off. Only the current frame changes."
 	case .Flatten:
 		return "Combine all layers into one. Hidden layers are lost."
 	case .Auto_Contrast:

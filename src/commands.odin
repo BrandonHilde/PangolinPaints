@@ -63,6 +63,12 @@ Cmd :: enum {
 	Layer_Select_All,
 	Layer_Deselect,
 	Layer_Channels,
+	Layer_Flip_H,
+	Layer_Flip_V,
+	Layer_Rotate_CW,
+	Layer_Rotate_CCW,
+	Layer_Rotate_180,
+	Layer_Rotate_Any,
 	Channels_Raw,
 	Mask_Add,
 	Mask_From_Sel,
@@ -595,6 +601,19 @@ run_cmd :: proc(cmd: Cmd) {
 		doc_flip(d, true)
 	case .Flip_V:
 		doc_flip(d, false)
+	case .Layer_Flip_H:
+		layer_transform_cmd(d, .Flip_H)
+	case .Layer_Flip_V:
+		layer_transform_cmd(d, .Flip_V)
+	case .Layer_Rotate_CW:
+		layer_transform_cmd(d, .Rot_CW)
+	case .Layer_Rotate_CCW:
+		layer_transform_cmd(d, .Rot_CCW)
+	case .Layer_Rotate_180:
+		layer_transform_cmd(d, .Rot_180)
+	case .Layer_Rotate_Any:
+		dialog_open(.Rotate)
+		dialog.flag = true // the selected layers, not the painting
 	case .Flatten:
 		if !doc_flatten(d) {
 			set_status("Only one layer")

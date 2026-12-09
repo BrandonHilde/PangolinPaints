@@ -287,6 +287,25 @@ names_of :: proc(names: []string) -> []string {
 	return s
 }
 
+// The painting tools, in the order the Brush Preset node lists them (tool order: new tools come last).
+macro_brush_tools :: proc() -> []Tool {
+	out := make([dynamic]Tool, context.temp_allocator)
+	for t in Tool do if paint_tool(t) do append(&out, t)
+	return out[:]
+}
+
+macro_brush_tool_names :: proc() -> []string {
+	tools := macro_brush_tools()
+	out := make([]string, len(tools), context.temp_allocator)
+	for t, i in tools do out[i] = TOOL_NAMES[t]
+	return out
+}
+
+// Picking a brush preset while a macro is being recorded.
+macro_record_brush_preset :: proc(t: Tool, name: string) {
+	macro_record("brush.Preset", "tool", TOOL_NAMES[t], "preset", name, "pick", "1")
+}
+
 macro_catalogue_build :: proc() {
 	for c in MACRO_CMDS {
 		node(keep(fmt.tprintf("cmd.%v", c.cmd)), c.name, c.cat, cmd_help(c.cmd))
@@ -332,6 +351,10 @@ macro_catalogue_build :: proc() {
 	node("color.Foreground", "Set Foreground Color", "Color", "Make this the foreground color, the one the brushes paint with.", color("color", "Color", {0, 0, 0, 255}, "The new foreground color."))
 	node("color.Background", "Set Background Color", "Color", "Make this the background color.", color("color", "Color", {255, 255, 255, 255}, "The new background color."))
 	node("brush.Opacity", "Brush Opacity", "Brush", "Set the opacity of the current painting tool (the Brush if another tool is picked).", num("opacity", "Opacity", 1, 100, 100, "%", "How solid one stroke is at most."))
+	node("brush.Preset", "Brush Preset", "Brush", "Give a painting tool one of its brush presets, built-in or your own, such as Watercolor's Wet-in-Wet, and pick that tool.",
+		choice("tool", "Tool", names_of(macro_brush_tool_names()), 0, "The painting tool whose preset this is."),
+		text_setting("preset", "Preset", "Hard Round", "The preset's name, as the tool's preset list shows it."),
+		flag("pick", "Pick the tool", true, "Also make it the current tool, so the next strokes paint with it."))
 	node("brush.Size", "Brush Size", "Brush", "Set the size of the current painting tool (the Brush if another tool is picked).", num("size", "Size", 1, BRUSH_MAX, 20, " px", "The brush diameter, in canvas pixels."))
 
 	// image
@@ -455,6 +478,18 @@ macro_exec :: proc(def: ^Macro_Def, args: []Macro_Value) -> (ok: bool, msg: stri
 		set_fg(args[0].col)
 	case "color.Background":
 		bg = args[0].col
+	case "brush.Preset":
+		tools := macro_brush_tools()
+		t := tools[clamp(macro_int(args, 0), 0, len(tools) - 1)]
+		name := strings.trim_space(args[1].text)
+		if !brush_from_preset(t, name, &brushes[t], &brush_preset[t]) {
+			sb := strings.builder_make(context.temp_allocator)
+			fmt.sbprintf(&sb, "%s has no preset %q. Its presets:", TOOL_NAMES[t], name)
+			for p in brush_builtins(t) do fmt.sbprintf(&sb, " %q", p.name)
+			for p in user_presets do if p.kind == brush_kind(t) do fmt.sbprintf(&sb, " %q", p.name)
+			return false, strings.to_string(sb)
+		}
+		if macro_bool(args, 2) do select_tool_in_group(t)
 	case "brush.Opacity", "brush.Size":
 		t := paint_tool(cur_tool) ? cur_tool : Tool.Brush
 		if def.id == "brush.Opacity" {

@@ -50,8 +50,8 @@ Each download has an `INSTALL.txt` with the details, including where your settin
   more, each with size, hardness, texture and smoothing you can tune and save as your own presets.
 - **Paint in wet oils.** The oil brushes carry paint, pick up the color already on the canvas, run dry and leave
   bristle streaks, with presets from a detail sable to a palette knife and thick impasto.
-- **Paint in watercolor.** Transparent washes glaze over each other, dry with darker edges, settle into the paper's
-  grain, and bleed into paper that is still wet, so you can paint wet-in-wet or wet the paper first with clear water.
+- **Paint in watercolor.** Transparent washes glaze over each other, dry with darker edges and settle into the
+  paper's grain. Turn Dry Paint down and a stroke bleeds into the paint under it instead, wet-in-wet.
 - **Blend and touch up** with smudge, blur, sharpen, dodge, burn and a clone stamp.
 - **Use layers** with 17 blend modes, layer masks, groups, editable text and live effects.
 - **Edit photos**: levels, curves, hue and saturation, color balance, blurs, sharpening and more, all with a live

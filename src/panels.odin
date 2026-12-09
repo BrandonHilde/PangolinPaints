@@ -706,6 +706,7 @@ options_brush :: proc(t: Tool) {
 	if t == .Eraser do ptip.desc = "A ready-made eraser, or one you saved. Picking one replaces all the eraser's settings. Match Last Brush makes the eraser the same as the brush you painted with last, tip, size and all, and keeps it that way when the brush changes. The ... menu saves your own."
 	if v, ok := preset_bar(brush_kind(t), brush_builtins(t), &brush_preset[t], cv[:], tip = ptip); ok {
 		b^ = brush_from_ints(brush_default(t), v.vals)
+		macro_record_brush_preset(t, name_str(&brush_preset[t]))
 	}
 	oslider("Size", 92, &b.size, 1, BRUSH_MAX, {"Brush size ([ and ])", HELP_SIZE}, "px", 2.5)
 	oslider("Opacity", 84, &b.opacity, 1, 100, {"Opacity (Shift+number keys)", HELP_OPACITY}, "%")
@@ -720,11 +721,10 @@ options_brush :: proc(t: Tool) {
 		oslider("Bristle", 76, &b.bristles, 0, 100, {"Bristles", HELP_BRISTLES}, "%")
 		oslider("Hard", 70, &b.hardness, 0, 100, {"Hardness", HELP_HARDNESS}, "%")
 	case .Watercolor:
-		oslider("Water", 74, &b.wet, 0, 100, {"Water", HELP_WATER}, "%")
-		oslider("Edges", 72, &b.edge, 0, 100, {"Edge darkening", HELP_WC_EDGE}, "%")
-		oslider("Granulate", 92, &b.granulation, 0, 100, {"Granulation", HELP_GRANULATION}, "%")
-		oslider("Dry", 66, &b.dry_time, 0, 120, {"Drying time", HELP_DRY_TIME}, "s")
-		ocheck("Clear water", &b.alt_mode, {"Clear water", HELP_CLEAR_WATER})
+		oslider("Water", 68, &b.wet, 0, 100, {"Water", HELP_WATER}, "%")
+		oslider("Edges", 68, &b.edge, 0, 100, {"Edge darkening", HELP_WC_EDGE}, "%")
+		oslider("Granulate", 88, &b.granulation, 0, 100, {"Granulation", HELP_GRANULATION}, "%")
+		oslider("Dry Paint", 90, &b.dry_paint, 0, 100, {"Dry Paint", HELP_DRY_PAINT}, "%")
 	case .Smudge:
 		oslider("Strength", 84, &b.strength, 0, 100, {"Strength", HELP_SMUDGE}, "%")
 		oslider("Hard", 70, &b.hardness, 0, 100, {"Hardness", HELP_HARDNESS}, "%")

@@ -61,13 +61,13 @@ Brush :: struct {
 	bristles:    int, // 0..100 strength of the bristle streaks
 	// smudge / blur / dodge
 	strength:    int, // 0..100
-	alt_mode:    bool, // blur: sharpen instead; dodge: burn instead; watercolor: clear water
+	alt_mode:    bool, // blur: sharpen instead; dodge: burn instead
 	tone:        int, // dodge/burn range: 0 shadows, 1 midtones, 2 highlights
 	clone_merged: bool, // clone: sample all layers
 	// watercolor (wet is how much water the brush carries)
 	edge:        int, // 0..100 pigment gathering where the water dries
 	granulation: int, // 0..100 pigment settling into the paper
-	dry_time:    int, // seconds the paper stays wet (0: it dries at once)
+	dry_paint:   int, // 0..100 how dry the paint already on the layer is to a stroke: 0 it bleeds into it all, 100 glazes over
 }
 
 brush_default :: proc(t: Tool) -> Brush {
@@ -88,7 +88,6 @@ brush_default :: proc(t: Tool) -> Brush {
 		tone      = 1,
 		edge      = 60,
 		granulation = 30,
-		dry_time  = 20,
 	}
 	#partial switch t {
 	case .Oil:
@@ -128,6 +127,7 @@ brush_default :: proc(t: Tool) -> Brush {
 		b.flow = 40
 		b.grain = 25
 		b.wet = 45
+		b.dry_paint = 100
 	}
 	return b
 }
@@ -135,7 +135,7 @@ brush_default :: proc(t: Tool) -> Brush {
 // Brush <-> list of ints, for storing a group's brushes in the preferences / workspace files.
 // New fields go at the end; missing trailing values keep the base brush's.
 // Value 25 is a format version: lists without it predate pen pressure being on by default.
-BRUSH_INTS :: 29
+BRUSH_INTS :: 30
 BRUSH_INTS_VERSION :: 1
 BRUSH_INTS_V1 :: 26 // values in a list saved with the version
 
@@ -145,7 +145,7 @@ brush_to_ints :: proc(b: Brush) -> [BRUSH_INTS]int {
 		b.grain, b.angle, b.roundness, int(b.tip), int(b.follow), int(b.pressure), b.taper,
 		int(b.p_size), int(b.p_opacity), int(b.airbrush), b.load, b.wet, b.bristles, b.strength,
 		int(b.alt_mode), b.tone, int(b.clone_merged), BRUSH_INTS_VERSION,
-		b.edge, b.granulation, b.dry_time,
+		b.edge, b.granulation, 0, b.dry_paint, // (28: a drying time, no longer used)
 	}
 }
 
@@ -182,7 +182,7 @@ brush_from_ints :: proc(base: Brush, v: []int) -> Brush {
 	b.clone_merged = a[24] != 0
 	b.edge = clamp(a[26], 0, 100)
 	b.granulation = clamp(a[27], 0, 100)
-	b.dry_time = clamp(a[28], 0, 120)
+	b.dry_paint = clamp(a[29], 0, 100)
 	if len(v) < BRUSH_INTS_V1 && b.pressure == .Off {
 		// saved before pressure defaulted to on: "Off" was just the old default
 		b.pressure = .Pen
@@ -320,7 +320,7 @@ brush_presets_init :: proc() {
 		p.tip, p.roundness, p.follow, p.size, p.hardness, p.wet = .Flat, 30, true, 70, 75, 40
 		add("Flat Wash", .Watercolor, p)
 		p = w
-		p.wet, p.edge, p.dry_time, p.hardness, p.size, p.opacity = 90, 15, 40, 20, 80, 65
+		p.wet, p.edge, p.dry_paint, p.hardness, p.size, p.opacity = 90, 15, 0, 20, 80, 65
 		add("Wet-in-Wet", .Watercolor, p)
 		p = w
 		p.wet, p.tip, p.grain, p.hardness, p.edge, p.size, p.flow, p.granulation = 0, .Chalk, 80, 80, 30, 40, 60, 50
@@ -334,9 +334,6 @@ brush_presets_init :: proc() {
 		p = w
 		p.opacity, p.edge, p.wet, p.hardness, p.size, p.granulation = 35, 20, 35, 40, 100, 15
 		add("Glaze", .Watercolor, p)
-		p = w
-		p.alt_mode, p.size, p.wet, p.hardness = true, 90, 60, 40
-		add("Clear Water", .Watercolor, p)
 	}
 	// start every tool on its first preset
 	for t in Tool {
@@ -618,7 +615,7 @@ stroke_begin :: proc(tool: Tool, p: Vec2, color: Color) -> bool {
 		}
 	}
 	s.paint_left = 1
-	if (t == .Brush || t == .Oil || t == .Watercolor) && !(t == .Watercolor && s.b.alt_mode) {
+	if t == .Brush || t == .Oil || t == .Watercolor {
 		recent_push(color)
 	}
 	s.raw, s.sm = p, p
@@ -670,7 +667,7 @@ stroke_begin :: proc(tool: Tool, p: Vec2, color: Color) -> bool {
 	if t == .Watercolor do wc_begin(s)
 	// the first dab
 	stroke_dab_at(p, 0, Vec2{1, 0})
-	if t == .Watercolor do wc_flush(s, false)
+	if t == .Watercolor do wc_flush(s)
 	return true
 }
 
@@ -698,7 +695,7 @@ stroke_move :: proc(p: Vec2) {
 	} else if s.b.airbrush && ui.time - s.last_dab_t > 1.0 / 30 {
 		stroke_dab_at(s.sm, s.total, s.dir)
 	}
-	if s.tool == .Watercolor do wc_flush(s, false)
+	if s.tool == .Watercolor do wc_flush(s)
 }
 
 // Emit dabs along the smoothed path: quadratic curves between point midpoints.
@@ -840,7 +837,7 @@ stroke_end :: proc() {
 			dab_apply(s, dab)
 		}
 	}
-	if s.tool == .Watercolor do wc_flush(s, true)
+	if s.tool == .Watercolor do wc_flush(s)
 	if stroke_uses_mask(s.tool) {
 		b := box_clip(s.box, d.w, d.h)
 		for y in b.y0 ..< b.y1 {

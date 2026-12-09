@@ -9,16 +9,13 @@ import "core:math"
 // A stroke lays down water that carries pigment. Its dabs build up `stroke_mask`, as the Brush's do: where the water
 // went and how much pigment it holds. Once a frame the area the new dabs can reach is worked out again from the
 // pixels as they were before the stroke:
-//   - the paint spreads along a noisy front: a little on dry paper, a long way into paper that is still wet, so it
-//     bleeds and feathers there (wet-in-wet);
-//   - on dry paper the water stops at a crisp edge and pigment gathers along it as it dries (edge darkening);
+//   - the paint spreads along a noisy front: a little on bare paper, a long way into the paint already on the layer
+//     when the brush's Dry Paint is low, so it bleeds and feathers there (wet-in-wet);
+//   - elsewhere the water stops at a crisp edge and pigment gathers along it as it dries (edge darkening);
 //   - pigment settles into the paper's hollows (granulation);
 //   - the paint is transparent: it glazes over what is there (multiply), unless a blend mode is picked.
-// Strokes leave the paper wet for the brush's drying time (Doc.wc_wet), so the next stroke bleeds into them. Clear
-// water (the brush's alt_mode) only wets the paper, ready for color dropped into it. While the Watercolor tool is
-// picked, wet paper shows a faint sheen.
-
-WC_DRY :: f32(-1e9) // the wetting time of paper that is dry
+// Nothing is kept between strokes: how wet the paint underneath is comes from the brush's Dry Paint setting alone
+// (0: all of it wet, 100: all of it dry), so it can be changed at any time.
 WC_MAX_REACH :: 100 // the farthest paint spreads, in canvas pixels
 WC_CHUNK :: 768
 // Paint carried further than this many spread lengths is too faint to matter (about 1%, allowing for the noise).
@@ -43,6 +40,12 @@ wc_edge_r :: proc(b: ^Brush) -> int {
 @(private = "file")
 wc_pool_r :: proc(b: ^Brush) -> int {
 	return clamp(int(math.round(f32(b.size) * 0.25)), 3, 30)
+}
+
+// How far the new water moves the paint underneath when it counts as wet (2/3 of the blur's radius).
+@(private = "file")
+wc_mix_r :: proc(b: ^Brush) -> int {
+	return clamp(int(math.round(f32(b.size) * (0.04 + 0.12 * f32(b.wet) / 100))), 2, 20)
 }
 
 // Fine noise for granulation: specks a few pixels across, tileable like grain_tex.
@@ -78,49 +81,16 @@ wc_gran_at :: #force_inline proc(x, y: int) -> f32 {
 	return wc_gran_tex[(y & (GRAIN - 1)) * GRAIN + (x & (GRAIN - 1))]
 }
 
-// How wet the paper is at pixel index i: 1 just painted, 0 dry.
-wc_wetness :: #force_inline proc(d: ^Doc, i: int, now, dry_time: f32) -> f32 {
-	if dry_time <= 0 do return 0
-	return clamp(1 - (now - d.wc_wet[i]) / dry_time, 0, 1)
+// How much paint a pixel of the layer holds, 0..1: none where it is clear or bare paper (white or nearly), all of it
+// where the color is strong.
+wc_paint_at :: #force_inline proc(c: Color) -> f32 {
+	if c.a == 0 do return 0
+	m := f32(min(c.r, c.g, c.b)) / 255
+	return clamp((1 - m - 0.12) * 2.5, 0, 1) * f32(c.a) / 255
 }
 
-wc_now :: proc() -> f32 {
-	return f32(ui.time)
-}
-
-// Anything on the document's wet map still wet?
-wc_wet_active :: proc(d: ^Doc, dry_time: f32) -> bool {
-	return d.wc_target != nil && dry_time > 0 && wc_now() - d.wc_last < dry_time
-}
-
-// Forget which paper is wet (undo, redo, a layer that changed).
-wc_dry_all :: proc(d: ^Doc) {
-	d.wc_target = nil
-	d.wc_last = WC_DRY
-	d.wc_box = {}
-}
-
-wc_free :: proc(d: ^Doc) {
-	delete(d.wc_wet)
-	d.wc_wet = nil
-	wc_dry_all(d)
-}
-
-// Stroke start: the wet map belongs to one layer (or mask) of one document; painting elsewhere starts it dry.
+// Stroke start.
 wc_begin :: proc(s: ^Stroke) {
-	d := doc
-	n := d.w * d.h
-	if len(d.wc_wet) != n {
-		delete(d.wc_wet)
-		d.wc_wet = make([]f32, n)
-		d.wc_target = nil
-	}
-	if d.wc_target != s.target {
-		for &v in d.wc_wet do v = WC_DRY
-		d.wc_target = s.target
-		d.wc_last = WC_DRY
-		d.wc_box = {}
-	}
 	s.wc_dirty = {}
 	s.wc_wrap = seamless_mode
 	s.wc_noise_x = int(rand_u32(&s.rng) & (GRAIN - 1))
@@ -174,7 +144,7 @@ wc_parts :: proc(s: ^Stroke, b: Box) -> (parts: [4]Wc_Part, n: int) {
 	if box_empty(b) do return
 	// a run [a0, a1) along one axis of length n, as at most two runs on [0, n) with their offsets
 	runs :: proc(a0, a1, n: int) -> (r: [2][3]int, k: int) {
-		// longer than the canvas: all of it (only used to find wet paper, so the offset doesn't matter)
+		// longer than the canvas: all of it (only used to look for paint, so the offset doesn't matter)
 		if a1 - a0 > n do return {{0, n, 0}, {}}, 1
 		s := wrapi(a0, n)
 		off := a0 - s
@@ -193,81 +163,52 @@ wc_parts :: proc(s: ^Stroke, b: Box) -> (parts: [4]Wc_Part, n: int) {
 	return
 }
 
-// Works out the paint in the area the dabs since the last call can reach. `final` at the end of the stroke: the
-// paper it wetted stays wet.
-wc_flush :: proc(s: ^Stroke, final: bool) {
+// Works out the paint in the area the dabs since the last call can reach.
+wc_flush :: proc(s: ^Stroke) {
 	d := doc
 	b := &s.b
-	dry_time := f32(b.dry_time)
-	now := wc_now()
-	if !box_empty(s.wc_dirty) {
-		if b.alt_mode {
-			// clear water: nothing to paint, the paper just gets wet as the brush goes
-			wc_mark_wet(s, s.wc_dirty, now)
-		} else {
-			ldry, lwet := wc_spread(b)
-			reach_of :: proc(l: f32) -> int {return int(math.ceil(l * WC_REACH_PER_L)) + 1}
-			extra := max(wc_edge_r(b), wc_pool_r(b)) + 2
-			// the long reach only matters when there is wet paper near the new dabs
-			wet_on := false
-			if wc_wet_active(d, dry_time) {
-				r := 2 * (reach_of(lwet) + extra)
-				near := Box{s.wc_dirty.x0 - r, s.wc_dirty.y0 - r, s.wc_dirty.x1 + r, s.wc_dirty.y1 + r}
-				parts, np := wc_parts(s, near)
-				for p in parts[:np] {
-					c := p.box
-					wet_on ||= !box_empty(Box{max(c.x0, d.wc_box.x0), max(c.y0, d.wc_box.y0), min(c.x1, d.wc_box.x1), min(c.y1, d.wc_box.y1)})
+	if box_empty(s.wc_dirty) do return
+	ldry, lwet := wc_spread(b)
+	reach_of :: proc(l: f32) -> int {return int(math.ceil(l * WC_REACH_PER_L)) + 1}
+	extra := max(wc_edge_r(b), wc_pool_r(b), 2 * wc_mix_r(b)) + 2
+	// the long reach only matters when the paint underneath counts as wet and there is some near the new dabs
+	wet_on := false
+	if b.dry_paint < 100 {
+		r := 2 * (reach_of(lwet) + extra)
+		near := Box{s.wc_dirty.x0 - r, s.wc_dirty.y0 - r, s.wc_dirty.x1 + r, s.wc_dirty.y1 + r}
+		parts, np := wc_parts(s, near)
+		g := &s.orig
+		find: for p in parts[:np] {
+			c := p.box
+			for ty in c.y0 / TILE ..= (c.y1 - 1) / TILE {
+				for tx in c.x0 / TILE ..= (c.x1 - 1) / TILE {
+					if g.t[ty * g.tw + tx] != nil || s.empty.a > 0 {
+						wet_on = true
+						break find
+					}
 				}
-			}
-			m := reach_of(wet_on ? lwet : ldry) + extra
-			out := Box{s.wc_dirty.x0 - m, s.wc_dirty.y0 - m, s.wc_dirty.x1 + m, s.wc_dirty.y1 + m}
-			if s.wc_wrap {
-				// past the edges it wraps around: no more than the canvas once over
-				out.x1, out.y1 = min(out.x1, out.x0 + d.w), min(out.y1, out.y0 + d.h)
-			} else {
-				out = box_clip(out, d.w, d.h)
-			}
-			for cy := out.y0; cy < out.y1; cy += WC_CHUNK {
-				for cx := out.x0; cx < out.x1; cx += WC_CHUNK {
-					wc_develop(s, Box{cx, cy, min(cx + WC_CHUNK, out.x1), min(cy + WC_CHUNK, out.y1)}, m, ldry, lwet, now, dry_time, wet_on)
-				}
-			}
-			parts, np := wc_parts(s, out)
-			for p in parts[:np] {
-				s.box = box_union(s.box, p.box)
-				doc_dirty(d, p.box)
 			}
 		}
-		s.wc_dirty = {}
 	}
-	if final && !b.alt_mode {
-		wc_mark_wet(s, s.box, now)
+	m := reach_of(wet_on ? lwet : ldry) + extra
+	out := Box{s.wc_dirty.x0 - m, s.wc_dirty.y0 - m, s.wc_dirty.x1 + m, s.wc_dirty.y1 + m}
+	if s.wc_wrap {
+		// past the edges it wraps around: no more than the canvas once over
+		out.x1, out.y1 = min(out.x1, out.x0 + d.w), min(out.y1, out.y0 + d.h)
+	} else {
+		out = box_clip(out, d.w, d.h)
 	}
-}
-
-// The stroke's water wets the paper under it (within the selection, like masking fluid).
-@(private = "file")
-wc_mark_wet :: proc(s: ^Stroke, box: Box, now: f32) {
-	d := doc
-	if s.b.dry_time <= 0 do return
-	wet: Box
-	parts, np := wc_parts(s, box)
+	for cy := out.y0; cy < out.y1; cy += WC_CHUNK {
+		for cx := out.x0; cx < out.x1; cx += WC_CHUNK {
+			wc_develop(s, Box{cx, cy, min(cx + WC_CHUNK, out.x1), min(cy + WC_CHUNK, out.y1)}, m, ldry, lwet, wet_on)
+		}
+	}
+	parts, np := wc_parts(s, out)
 	for p in parts[:np] {
-		bx := p.box
-		for y in bx.y0 ..< bx.y1 {
-			for x in bx.x0 ..< bx.x1 {
-				i := y * d.w + x
-				if stroke_mask[i] > 0.02 && sel_at(d, i) > 5 {
-					d.wc_wet[i] = now
-					wet = box_union(wet, Box{x, y, x + 1, y + 1})
-				}
-			}
-		}
+		s.box = box_union(s.box, p.box)
+		doc_dirty(d, p.box)
 	}
-	if !box_empty(wet) {
-		d.wc_last = now
-		d.wc_box = box_union(d.wc_box, wet)
-	}
+	s.wc_dirty = {}
 }
 
 // One sweep of the spread down the rows (or, `back`, up them): every pixel takes the most paint its neighbours in the
@@ -334,7 +275,7 @@ wc_box_blur :: proc(src, dst, tmp: []f32, w, h, r: int) #no_bounds_check {
 
 // Paints the pixels of `out` from the pre-stroke pixels and the stroke's coverage within `m` of it.
 @(private = "file")
-wc_develop :: proc(s: ^Stroke, out: Box, m: int, ldry, lwet: f32, now, dry_time: f32, wet_on: bool) {
+wc_develop :: proc(s: ^Stroke, out: Box, m: int, ldry, lwet: f32, wet_on: bool) {
 	d := doc
 	b := &s.b
 	// the area read: in tiled mode it reaches across the canvas edges and wraps around
@@ -348,15 +289,17 @@ wc_develop :: proc(s: ^Stroke, out: Box, m: int, ldry, lwet: f32, now, dry_time:
 	cys := make([]int, qh, context.temp_allocator)
 	for x in 0 ..< qw do cxs[x] = s.wc_wrap ? wrapi(q.x0 + x, d.w) : q.x0 + x
 	for y in 0 ..< qh do cys[y] = s.wc_wrap ? wrapi(q.y0 + y, d.h) : q.y0 + y
-	if len(wc_scratch) < n * 8 do resize(&wc_scratch, n * 8)
+	if len(wc_scratch) < n * 16 do resize(&wc_scratch, n * 16)
 	S := wc_scratch[0 * n:][:n] // pigment, once spread
 	K := wc_scratch[1 * n:][:n] // how much survives a straight step (then: the blurred water front)
 	KD := wc_scratch[2 * n:][:n] // ... a diagonal step (then: the blurred water)
 	FH := wc_scratch[3 * n:][:n] // the water front on dry paper
-	W := wc_scratch[4 * n:][:n] // wetness of the paper
+	W := wc_scratch[4 * n:][:n] // how wet the paint underneath is
 	TMP := wc_scratch[5 * n:][:n]
 	F := wc_scratch[6 * n:][:n] // where the water is
 	SF := wc_scratch[7 * n:][:n] // pigment in the water (then: blurred)
+	// the paint underneath, premultiplied, and once the new water has loosened it (blurred)
+	PU := [4][]f32{wc_scratch[8 * n:][:n], wc_scratch[9 * n:][:n], wc_scratch[10 * n:][:n], wc_scratch[11 * n:][:n]}
 	// how much paint survives a step, by wetness and noise (a table: exp per pixel is slow)
 	WQ :: 32
 	NQ :: 64
@@ -371,6 +314,10 @@ wc_develop :: proc(s: ^Stroke, out: Box, m: int, ldry, lwet: f32, now, dry_time:
 		}
 	}
 	spread_any := ktab[wet_on ? WQ : 0][NQ] > 0.02
+	// Dry Paint: how wet the paint already on the layer counts as, for this stroke
+	wet_paint := 1 - f32(b.dry_paint) / 100
+	// wet paint underneath runs into the new water: its edges soften and its color mixes in
+	remix := wet_on && wet_paint > 0
 	for y in 0 ..< qh {
 		gy := cys[y]
 		for x in 0 ..< qw {
@@ -379,7 +326,14 @@ wc_develop :: proc(s: ^Stroke, out: Box, m: int, ldry, lwet: f32, now, dry_time:
 			i := y * qw + x
 			S[i] = stroke_mask[gi]
 			w: f32 = 0
-			if wet_on do w = wc_wetness(d, gi, now, dry_time)
+			if wet_on {
+				c := tiles_get(&s.orig, gx, gy, s.empty)
+				w = wc_paint_at(c) * wet_paint
+				if remix {
+					ca := f32(c.a) / 255
+					PU[0][i], PU[1][i], PU[2][i], PU[3][i] = f32(c.r) / 255 * ca, f32(c.g) / 255 * ca, f32(c.b) / 255 * ca, ca
+				}
+			}
 			W[i] = w
 			wi := int(w * WQ + 0.5)
 			ni := int(grain_at(gx + s.wc_noise_x, gy + s.wc_noise_y) * NQ + 0.5)
@@ -412,6 +366,15 @@ wc_develop :: proc(s: ^Stroke, out: Box, m: int, ldry, lwet: f32, now, dry_time:
 	wc_box_blur(SF, SF, TMP, qw, qh, wc_pool_r(b))
 	wc_box_blur(F, BW, TMP, qw, qh, wc_pool_r(b))
 	wc_box_blur(FH, BF, TMP, qw, qh, wc_edge_r(b))
+	BLUR: [4][]f32
+	if remix {
+		// the loosened paint: a box blur, kept apart from the paint as it was
+		mr := wc_mix_r(b) * 3 / 2
+		for ch in 0 ..< 4 {
+			BLUR[ch] = wc_scratch[(12 + ch) * n:][:n]
+			wc_box_blur(PU[ch], BLUR[ch], TMP, qw, qh, mr)
+		}
+	}
 
 	edge := f32(b.edge) / 100
 	gran := f32(b.granulation) / 100
@@ -450,6 +413,28 @@ wc_develop :: proc(s: ^Stroke, out: Box, m: int, ldry, lwet: f32, now, dry_time:
 						a = (1 - math.exp(-1.6 * dv)) * opacity * f32(sel_at(d, y * d.w + x)) / 255
 					}
 					o := ot != nil ? ot.pix[li] : s.empty
+					if remix && f > 0.002 {
+						// where the new water is, the wet paint underneath loosens and runs
+						k := min(f, 1) * wet_paint * 0.9 * f32(sel_at(d, y * d.w + x)) / 255
+						if k > 0.002 {
+							pm: [4]f32
+							for ch in 0 ..< 4 do pm[ch] = PU[ch][i] + (BLUR[ch][i] - PU[ch][i]) * k
+							pa := clamp(pm[3], 0, 1)
+							moved := Color{}
+							if pa >= 0.002 {
+								moved = Color{u8(clamp(pm[0] / pa, 0, 1) * 255 + 0.5), u8(clamp(pm[1] / pa, 0, 1) * 255 + 0.5), u8(clamp(pm[2] / pa, 0, 1) * 255 + 0.5), u8(pa * 255 + 0.5)}
+							}
+							if s.lock_alpha do moved.a = o.a
+							if moved != o {
+								if a <= 0.0005 {
+									if t == nil || t.refs > 1 do t = tiles_write(g, tx, ty, s.empty)
+									t.pix[li] = moved
+									continue
+								}
+								o = moved
+							}
+						}
+					}
 					if a <= 0.0005 {
 						// nothing here (any more): put the old pixel back if this stroke had changed it
 						if t != nil && t.pix[li] != o {
@@ -474,50 +459,4 @@ wc_develop :: proc(s: ^Stroke, out: Box, m: int, ldry, lwet: f32, now, dry_time:
 		}
 	}
 	}
-}
-
-// ---------------------------------------------------------------------------
-// The wet sheen: where the paper is still wet, shown while the Watercolor tool is picked
-// ---------------------------------------------------------------------------
-
-WC_SHEEN_STEP :: 4 // canvas pixels per sheen texel
-
-@(private = "file")
-wc_sheen: struct {
-	tex:   Texture,
-	pix:   [dynamic]Color,
-	doc:   ^Doc,
-	t:     f64, // when it was last built
-	shown: bool, // it had something wet in it
-}
-
-wc_sheen_draw :: proc(d: ^Doc, dst: FRect) {
-	sh := &wc_sheen
-	dry_time := f32(brushes[.Watercolor].dry_time)
-	if cur_tool != .Watercolor || !wc_wet_active(d, dry_time) || len(d.wc_wet) != d.w * d.h {
-		sh.shown = false
-		return
-	}
-	tw, th := (d.w + WC_SHEEN_STEP - 1) / WC_SHEEN_STEP, (d.h + WC_SHEEN_STEP - 1) / WC_SHEEN_STEP
-	if !tex_valid(sh.tex) || int(sh.tex.w) != tw || int(sh.tex.h) != th {
-		tex_destroy(&sh.tex)
-		sh.tex = tex_create(tw, th, .Linear)
-		sh.t = 0
-	}
-	if sh.doc != d || ui.time - sh.t > 0.2 || (stroke.active && stroke.tool == .Watercolor) {
-		sh.doc, sh.t = d, ui.time
-		resize(&sh.pix, tw * th)
-		now := wc_now()
-		for ty in 0 ..< th {
-			gy := min(ty * WC_SHEEN_STEP + WC_SHEEN_STEP / 2, d.h - 1)
-			for tx in 0 ..< tw {
-				gx := min(tx * WC_SHEEN_STEP + WC_SHEEN_STEP / 2, d.w - 1)
-				w := wc_wetness(d, gy * d.w + gx, now, dry_time)
-				// a faint cool gloss that fades as the paper dries
-				sh.pix[ty * tw + tx] = Color{215, 232, 255, u8(w * 34)}
-			}
-		}
-		tex_update(sh.tex, sh.pix[:])
-	}
-	draw_tex(sh.tex, {0, 0, f32(d.w) / WC_SHEEN_STEP, f32(d.h) / WC_SHEEN_STEP}, dst)
 }

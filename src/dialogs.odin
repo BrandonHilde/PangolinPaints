@@ -512,6 +512,7 @@ dlg_brush_settings :: proc() {
 		tip_text(c.x, c.y + 3, "Preset", C_TEXT, PRESET_TIP)
 		if v, ok := preset_row(Rect{c.x + 96, c.y, (c.w - 16) / 2 - 96 + 120, 14}, kind, brush_builtins(t), &brush_preset[t], cv[:], tip = PRESET_TIP); ok {
 			b^ = brush_from_ints(brush_default(t), v.vals)
+			macro_record_brush_preset(t, name_str(&brush_preset[t]))
 		}
 	}
 	col_w := (c.w - 16) / 2
@@ -579,9 +580,7 @@ dlg_brush_settings :: proc() {
 		y += 18
 		row_slider(R, y, "Granulation", &b.granulation, 0, 100, "%", HELP_GRANULATION)
 		y += 18
-		row_slider(R, y, "Drying time", &b.dry_time, 0, 120, " s", HELP_DRY_TIME)
-		y += 18
-		checkbox(R.x, y, "Clear water (no paint)", &b.alt_mode, {"Clear water", HELP_CLEAR_WATER})
+		row_slider(R, y, "Dry Paint", &b.dry_paint, 0, 100, "%", HELP_DRY_PAINT)
 		y += 18
 	case .Smudge:
 		row_slider(R, y, "Strength", &b.strength, 0, 100, "%", HELP_SMUDGE)

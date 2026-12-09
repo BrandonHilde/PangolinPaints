@@ -299,7 +299,7 @@ TOOL_HELP := [Tool]string {
 	.Perspective    = "A switch: show a horizon and vanishing points that strokes and lines snap to. Its settings show in the options bar. Click again to turn it off.",
 	.Seamless       = "A switch: repeat the canvas around itself and wrap strokes across its edges, for textures that tile. Click again to turn it off.",
 	.Smart_Select   = "Click to select the area of similar color, like the Magic Wand, with more control: curves give some hues or tones more or less tolerance and make the edge soft, and Edge bias stops the area at sharp edges or moves its outline onto them. Shift adds, Alt subtracts, both together intersect. Settings... opens all of it.",
-	.Watercolor     = "Transparent paint carried by water. It glazes over what is there, bleeds into paper that is still wet from earlier strokes, dries with darker edges and settles into the paper. Wet paper shows a faint sheen while it lasts. Right-drag paints with the background color. Shift-click draws a straight line. Hold Alt to pick a color.",
+	.Watercolor     = "Transparent paint carried by water. It glazes over what is there, dries with darker edges and settles into the paper. Turn Dry Paint down and it bleeds into the paint underneath instead (wet-in-wet). Right-drag paints with the background color. Shift-click draws a straight line. Hold Alt to pick a color.",
 }
 
 // What the status bar says about the current tool. One short line: the tooltip has the rest.
@@ -330,7 +330,7 @@ TOOL_HINT := [Tool]string {
 	.Perspective    = "",
 	.Seamless       = "",
 	.Smart_Select   = "Click to select similar color, shaped by its curves. Shift: add. Alt: subtract",
-	.Watercolor     = "Drag to paint in watercolor; it bleeds into wet paper. Right-drag: background color. Alt: pick a color",
+	.Watercolor     = "Drag to paint in watercolor; Dry Paint sets whether it bleeds into what's under it. Right-drag: background color. Alt: pick a color",
 }
 
 WS_BUILTIN_HELP := [len(WS_BUILTIN_NAMES)]string {
@@ -391,11 +391,10 @@ HELP_P_OPACITY :: "Pressure makes the paint more solid: the harder, the stronger
 HELP_AIRBRUSH :: "Keep adding paint while the button is held, even when the pointer isn't moving."
 HELP_LOAD :: "How much paint is on the brush. It runs dry sooner at low values, and never at 100."
 HELP_WET :: "How much color the brush picks up from the canvas and mixes into its paint."
-HELP_WATER :: "How much water the brush carries. More water spreads further: a little on dry paper, and a long way into paper that is still wet, where the paint bleeds and feathers."
-HELP_WC_EDGE :: "How much pigment gathers along the edge where the water dries, which gives watercolor its darker rims. Paint that bleeds into wet paper keeps soft edges."
+HELP_WATER :: "How much water the brush carries. More water spreads further: a little on bare paper, and a long way into the paint underneath when Dry Paint is low, where it bleeds and feathers."
+HELP_WC_EDGE :: "How much pigment gathers along the edge where the water dries, which gives watercolor its darker rims. Paint that bleeds into wet paint keeps soft edges."
 HELP_GRANULATION :: "How much pigment settles into the hollows of the paper, for a speckled, grainy wash."
-HELP_DRY_TIME :: "How many seconds the paper stays wet after a stroke. Paint laid into wet paper bleeds into it. 0 dries every stroke at once. Undo dries the paper."
-HELP_CLEAR_WATER :: "Paint with clean water: it lays no color, but wets the paper so that the next strokes bleed into it."
+HELP_DRY_PAINT :: "How dry the paint already on the layer is to this brush. At 0 a stroke bleeds and blends into the paint underneath it (wet-in-wet); at 100 it glazes over it crisply, as if it had dried. In between, it bleeds part of the way. It only changes the strokes you paint next, so slide it whenever you like."
 HELP_BRISTLES :: "How strongly individual bristles show as streaks in the stroke."
 HELP_SMUDGE :: "How far colors are dragged along with the brush."
 HELP_BLUR :: "How strongly each dab blurs or sharpens."

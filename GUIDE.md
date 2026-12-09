@@ -13,13 +13,14 @@ for building it yourself, [DEVELOPING.md](DEVELOPING.md).
   (wetness), runs dry over distance (paint load) and leaves bristle streaks. Presets: oil round, oil flat,
   wet blender, dry brush, palette knife, thick impasto, detail sable.
 - **Watercolor** (Shift+N): transparent paint carried by water. It glazes over what is there (it darkens, like real
-  pigment, rather than covering), stops at a crisp edge on dry paper with pigment gathered along it (edge darkening),
-  and settles into the paper's hollows (granulation). Each stroke leaves the paper wet for its drying time, and paint
-  laid into wet paper bleeds and feathers into it: more water spreads further. Clear water wets the paper without
-  color, ready for paint dropped into it. While the tool is picked, wet paper shows a faint sheen; Undo dries it, and
-  the selection keeps the water out like masking fluid. Settings: water, edge darkening, granulation, drying time,
-  plus the brush's size, opacity, flow, hardness, tip and paper grain. A blend mode other than Normal replaces the
-  glaze. Presets: round wash, flat wash, wet-in-wet, dry brush, granulating, detail round, glaze, clear water.
+  pigment, rather than covering), stops at a crisp edge with pigment gathered along it (edge darkening), and settles
+  into the paper's hollows (granulation). **Dry Paint** (0 to 100) decides how a stroke meets the paint already on the
+  layer: at 100 it glazes over it crisply, at 0 it bleeds and feathers into it (wet-in-wet), and in between it bleeds
+  part of the way. More water spreads further. Nothing dries on a timer: slide Dry Paint whenever you like and it
+  applies to the next stroke. Bare paper (clear or near-white pixels) never counts as paint. The selection keeps the
+  water out like masking fluid. Settings: water, edge darkening, granulation, dry paint, plus the brush's size,
+  opacity, flow, hardness, tip and paper grain. A blend mode other than Normal replaces the glaze. Presets: round
+  wash, flat wash, wet-in-wet, dry brush, granulating, detail round, glaze.
 - **Blending tools**: smudge (soft, hard, bristle), blur / sharpen, dodge / burn (shadows, midtones, highlights),
   clone stamp (Alt+click source, aligned, optionally sampling all layers), eraser presets. The eraser's
   **Match Last Brush** preset makes it the same as the brush you painted with last (Brush, Oil Paint or Watercolor): tip, size,
@@ -230,9 +231,9 @@ Both ways offer the same tools:
 |---|---|
 | `document_info` | The painting as JSON: size, file, layers (bottom first), frames, selection, colors |
 | `get_image`, `read_pixels` | See the painting (a PNG), or exact pixel colors |
-| `list_operations`, `run_operations` | Every macro node: selections (rectangles, ellipses, polygons), fills, adjustments and filters with their settings, layers (including moving one, or mirroring it around any line for reflections), masks, frames, image size, export. A list of them runs as one undo step, and if one fails the painting is put back |
+| `list_operations`, `run_operations` | Every macro node: selections (rectangles, ellipses, polygons), fills, adjustments and filters with their settings, layers (including moving one, or mirroring it around any line for reflections), masks, frames, image size, export, and the brushes (picking a tool, a tool's preset with Brush Preset, its size and opacity). A list of them runs as one undo step, and if one fails the painting is put back |
 | `list_macros`, `run_macro` | Your saved macros, by name, or a macro written out as `.pmacro` text |
-| `paint_strokes` | Brush strokes through points, with the real brushes (brush, oil, watercolor, smudge, eraser, blur, dodge) and their presets |
+| `paint_strokes` | Brush strokes through points, with the real brushes (brush, oil, watercolor, smudge, eraser, blur, dodge), their presets and every setting. Watercolor's `dry_paint` sets whether a stroke bleeds into the paint under it |
 | `fill_polygon`, `bucket_fill`, `gradient` | Flat shapes from their corners, the paint bucket, and gradients. Each says how many pixels it changed and where, and warns when a fill covered most of the canvas |
 | `add_text`, `list_fonts` | Text layers that stay editable |
 | `new_document`, `open_document`, `save_document`, `export_image` | Files: `.ppnt` and the image formats |

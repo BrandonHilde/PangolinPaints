@@ -227,11 +227,6 @@ Doc :: struct {
 	frame_t:      f64, // when it was picked
 	fc_used:      bool, // the frame cache holds something of this document
 	fx_cache:     map[Fx_Key]Fx_Cache, // what each layer's effects gave, by layer and frame (layerfx.odin)
-	// watercolor (watercolor.odin): when each pixel of wc_target was last wetted, in ui.time seconds
-	wc_wet:       []f32,
-	wc_target:    ^Tiles, // the grid the wet map is for (nil: nothing is wet)
-	wc_last:      f32, // when anything was last wetted
-	wc_box:       Box, // the area anything was wetted in
 }
 
 // Run of selection outline: `n` unit edges starting at (x, y).

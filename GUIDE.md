@@ -12,9 +12,17 @@ for building it yourself, [DEVELOPING.md](DEVELOPING.md).
 - **Oil paint**: a wet brush that carries a reservoir of paint, deposits it, picks up color from the canvas
   (wetness), runs dry over distance (paint load) and leaves bristle streaks. Presets: oil round, oil flat,
   wet blender, dry brush, palette knife, thick impasto, detail sable.
+- **Watercolor** (Shift+N): transparent paint carried by water. It glazes over what is there (it darkens, like real
+  pigment, rather than covering), stops at a crisp edge on dry paper with pigment gathered along it (edge darkening),
+  and settles into the paper's hollows (granulation). Each stroke leaves the paper wet for its drying time, and paint
+  laid into wet paper bleeds and feathers into it: more water spreads further. Clear water wets the paper without
+  color, ready for paint dropped into it. While the tool is picked, wet paper shows a faint sheen; Undo dries it, and
+  the selection keeps the water out like masking fluid. Settings: water, edge darkening, granulation, drying time,
+  plus the brush's size, opacity, flow, hardness, tip and paper grain. A blend mode other than Normal replaces the
+  glaze. Presets: round wash, flat wash, wet-in-wet, dry brush, granulating, detail round, glaze, clear water.
 - **Blending tools**: smudge (soft, hard, bristle), blur / sharpen, dodge / burn (shadows, midtones, highlights),
   clone stamp (Alt+click source, aligned, optionally sampling all layers), eraser presets. The eraser's
-  **Match Last Brush** preset makes it the same as the brush you painted with last (Brush or Oil Paint): tip, size,
+  **Match Last Brush** preset makes it the same as the brush you painted with last (Brush, Oil Paint or Watercolor): tip, size,
   hardness, grain and pressure. It keeps following that brush as you change it, until you pick another eraser preset.
 - **Your own presets**: every brush tool, the text tool, Smart Select (curves included) and every effect dialog has a
   preset list. Its `...` menu saves the current settings as a preset of your own, and updates, reverts, renames or
@@ -128,14 +136,14 @@ for building it yourself, [DEVELOPING.md](DEVELOPING.md).
   painting stays fast on 4000x3000 images. Navigator, rule-of-thirds guide, smooth zooming with mipmaps.
 
 Graphics tablets (Windows Ink: Wacom, Huion, Surface, ...): real pen pressure drives size and/or opacity for every brush
-out of the box (unless its Pressure setting is turned Off), and the eraser end of the pen erases with the brush / oil
-tools. The mouse paints at full pressure, or with simulated pressure (taper / speed) if a brush is set to it. If pressure doesn't register, make sure Windows Ink is
+out of the box (unless its Pressure setting is turned Off), and the eraser end of the pen erases with the brush / oil /
+watercolor tools. The mouse paints at full pressure, or with simulated pressure (taper / speed) if a brush is set to it. If pressure doesn't register, make sure Windows Ink is
 enabled in the Wacom driver's tablet properties.
 
 ## Shortcuts (F1 in the app shows the full list)
 | | |
 |-|-|
-| B / N / R / Shift+R / E | brush / oil paint / smudge / blur / eraser |
+| B / N / Shift+N / R / Shift+R / E | brush / oil paint / watercolor / smudge / blur / eraser |
 | O / S / G / Shift+G / I | dodge & burn / clone / bucket / gradient / eyedropper |
 | M, Shift+M / Q / W, Shift+W | marquee / ellipse marquee / lasso / magic wand, smart select |
 | V / Shift+T or Ctrl+T / C / H / Z | move / free transform / crop / hand / zoom |
@@ -224,7 +232,7 @@ Both ways offer the same tools:
 | `get_image`, `read_pixels` | See the painting (a PNG), or exact pixel colors |
 | `list_operations`, `run_operations` | Every macro node: selections (rectangles, ellipses, polygons), fills, adjustments and filters with their settings, layers (including moving one, or mirroring it around any line for reflections), masks, frames, image size, export. A list of them runs as one undo step, and if one fails the painting is put back |
 | `list_macros`, `run_macro` | Your saved macros, by name, or a macro written out as `.pmacro` text |
-| `paint_strokes` | Brush strokes through points, with the real brushes (brush, oil, smudge, eraser, blur, dodge) and their presets |
+| `paint_strokes` | Brush strokes through points, with the real brushes (brush, oil, watercolor, smudge, eraser, blur, dodge) and their presets |
 | `fill_polygon`, `bucket_fill`, `gradient` | Flat shapes from their corners, the paint bucket, and gradients. Each says how many pixels it changed and where, and warns when a fill covered most of the canvas |
 | `add_text`, `list_fonts` | Text layers that stay editable |
 | `new_document`, `open_document`, `save_document`, `export_image` | Files: `.ppnt` and the image formats |

@@ -1119,6 +1119,113 @@ selftest :: proc() -> int {
 		check(m.b > 60, fmt.tprintf("wet oil picks up canvas color (got %v)", m))
 	}
 
+	// --- watercolor -------------------------------------------------------------
+	{
+		d := fresh(240, 160, white)
+		saved_time := ui.time
+		defer ui.time = saved_time
+		wc := &brushes[.Watercolor]
+		wc^ = brush_default(.Watercolor)
+		wc.size, wc.hardness, wc.grain, wc.granulation, wc.edge, wc.opacity, wc.flow, wc.wet = 40, 100, 0, 0, 100, 100, 100, 0
+		blue := Color{40, 90, 170, 255}
+		paint_line(.Watercolor, blue, {40, 40}, {200, 40})
+		mid := px(d, 0, 120, 40)
+		rim := mid // the darkest pixel along the top edge
+		for y in 14 ..< 26 do if c := px(d, 0, 120, y); c.a > 0 && c != white && c.r < rim.r do rim = c
+		check(mid.b > mid.r + 40 && mid.r > blue.r, fmt.tprintf("watercolor paints see-through color (got %v)", mid))
+		check(int(rim.r) + 10 < int(mid.r), fmt.tprintf("pigment gathers at the edge of a watercolor stroke (rim %v, middle %v)", rim, mid))
+		check(px(d, 0, 120, 40 + 26) == white, "a watercolor stroke on dry paper stops at its edge")
+		// glazing: a second wash over the first, once dry, darkens it
+		ui.time += 1000
+		paint_line(.Watercolor, blue, {40, 40}, {200, 40})
+		twice := px(d, 0, 120, 40)
+		check(int(twice.r) + 10 < int(mid.r), fmt.tprintf("watercolor glazes over dry paint (one wash %v, two %v)", mid, twice))
+		history_undo(d)
+		check(px(d, 0, 120, 40) == mid, "undoing a watercolor stroke puts the paint back")
+
+		// wet-in-wet: a stroke beside wet paint bleeds into it; beside dry paint it doesn't
+		bleed :: proc(d: ^Doc, wet: bool) -> int {
+			wc := &brushes[.Watercolor]
+			wc.wet, wc.edge, wc.dry_time = 80, 30, 20
+			tiles_fill(&d.layers[0].pix, Color{255, 255, 255, 255}, {})
+			wc_dry_all(d)
+			paint_line(.Watercolor, Color{235, 190, 40, 255}, {20, 110}, {220, 110}) // yellow: wets 90..130
+			if !wet do ui.time += 1000
+			paint_line(.Watercolor, Color{40, 90, 170, 255}, {120, 75}, {120, 75.5}) // blue over its top edge (55..95)
+			n := 0 // how far down the blue reaches into the yellow: where it is darker than the yellow alone
+			for y in 60 ..< 140 {
+				if int(px(d, 0, 120, y).g) + 25 < int(px(d, 0, 30, y).g) do n = y
+			}
+			return n
+		}
+		dry_reach := bleed(d, false)
+		wet_reach := bleed(d, true)
+		check(wet_reach > dry_reach + 8, fmt.tprintf("watercolor bleeds into wet paint (wet reaches y %d, dry y %d)", wet_reach, dry_reach))
+
+		// clear water: no color, but the paper is wet afterwards; undo dries it
+		ui.time += 1000
+		tiles_fill(&d.layers[0].pix, white, {})
+		wc.alt_mode = true
+		paint_line(.Watercolor, Color{255, 0, 0, 255}, {20, 80}, {220, 80})
+		check(px(d, 0, 120, 80) == white, "clear water lays no color")
+		check(wc_wet_active(d, f32(wc.dry_time)) && wc_wetness(d, 80 * d.w + 120, wc_now(), f32(wc.dry_time)) > 0.9, "clear water wets the paper")
+		wc.alt_mode = false
+		ui.time += 5
+		check(wc_wetness(d, 80 * d.w + 120, wc_now(), f32(wc.dry_time)) < 0.9, "wet paper dries over time")
+		history_undo(d)
+		check(!wc_wet_active(d, f32(wc.dry_time)), "undo dries the paper")
+
+		// tiled mode: the paint carries on across the canvas edges
+		{
+			seamless_mode = true
+			defer seamless_mode = false
+			ui.time += 1000
+			tiles_fill(&d.layers[0].pix, Color{255, 255, 255, 255}, {})
+			wc.wet, wc.edge, wc.dry_time = 0, 100, 20
+			paint_line(.Watercolor, blue, {170, 60}, {290, 60}) // ends 50 px past the right edge
+			l, r, inner := px(d, 0, 0, 60), px(d, 0, d.w - 1, 60), px(d, 0, 30, 60)
+			check(inner != Color{255, 255, 255, 255} && abs(int(l.r) - int(r.r)) < 8 && abs(int(l.r) - int(inner.r)) < 8, fmt.tprintf("a watercolor stroke crosses the tiled edge without a seam (%v | %v, inside %v)", r, l, inner))
+			// wet-in-wet across the edge: a dab just short of the right edge bleeds over it into wet paint at the left
+			seam_bleed :: proc(d: ^Doc, wet: bool) -> int {
+				wc := &brushes[.Watercolor]
+				wc.wet, wc.edge = 80, 30
+				tiles_fill(&d.layers[0].pix, Color{255, 255, 255, 255}, {})
+				wc_dry_all(d)
+				paint_line(.Watercolor, Color{235, 190, 40, 255}, {5, 10}, {5, 150}) // yellow across the edge: x w-15..w, 0..25
+				if !wet do ui.time += 1000
+				paint_line(.Watercolor, Color{40, 90, 170, 255}, {f32(d.w) - 26, 75}, {f32(d.w) - 25.5, 75}) // blue: up to x w-5
+				n := -1 // how far past the edge the blue reaches
+				for x in 0 ..< 20 {
+					if int(px(d, 0, x, 75).g) + 25 < int(px(d, 0, x, 125).g) do n = x
+				}
+				return n
+			}
+			dry_x := seam_bleed(d, false)
+			wet_x := seam_bleed(d, true)
+			check(dry_x < 4 && wet_x >= dry_x + 8, fmt.tprintf("in tiled mode watercolor bleeds across the edge into wet paint (wet reaches x %d, dry x %d)", wet_x, dry_x))
+		}
+
+		// lock transparency and the selection hold
+		d2 := fresh(80, 80, {})
+		wc.wet = 0
+		paint_line(.Watercolor, blue, {10, 40}, {70, 40})
+		check(px(d2, 0, 40, 40).a > 100, "watercolor paints on a clear layer")
+		d2.layers[0].lock_alpha = true
+		tiles_fill(&d2.layers[0].pix, {}, {})
+		paint_line(.Watercolor, blue, {10, 40}, {70, 40})
+		check(px(d2, 0, 40, 40).a == 0, "watercolor keeps locked transparency")
+
+		// the settings are saved: a list from before watercolor keeps pressure turned off
+		b := brush_default(.Watercolor)
+		b.edge, b.granulation, b.dry_time, b.pressure = 11, 22, 33, .Off
+		v := brush_to_ints(b)
+		r := brush_from_ints(brush_default(.Watercolor), v[:])
+		check(r.edge == 11 && r.granulation == 22 && r.dry_time == 33 && r.pressure == .Off, "watercolor settings are saved and read back")
+		old := brush_from_ints(brush_default(.Brush), v[:BRUSH_INTS_V1])
+		check(old.pressure == .Off && old.edge == brush_default(.Brush).edge, "brush lists saved before watercolor read as before")
+		wc^ = brush_default(.Watercolor)
+	}
+
 	// --- layers, blend modes, masks -------------------------------------------------
 	{
 		d := fresh(64, 64, Color{100, 100, 100, 255})
@@ -2248,7 +2355,7 @@ brush_sheet :: proc(path: string) -> int {
 	for p, i in presets {
 		y0 := i * row_h
 		// blending tools get color bands to work on
-		if p.tool != .Brush && p.tool != .Oil {
+		if p.tool != .Brush && p.tool != .Oil && p.tool != .Watercolor {
 			for y in y0 + 8 ..< y0 + row_h - 8 {
 				for x in 160 ..< w {
 					tiles_set(&d.layers[0].pix, x, y, bands[((x - 160) * len(bands)) / (w - 160)], {})
@@ -2262,6 +2369,7 @@ brush_sheet :: proc(path: string) -> int {
 				}
 			}
 		}
+		wc_dry_all(d) // each row on dry paper
 		brushes[p.tool] = p.b
 		brushes[p.tool].size = min(p.b.size, row_h - 30)
 		if p.tool == .Clone {
@@ -2368,6 +2476,12 @@ bench :: proc() -> int {
 	run("Oil", .Oil, 80, 120)
 	run("Oil big", .Oil, 250, 120)
 	run("Smudge", .Smudge, 150, 120)
+	run("Watercolor", .Watercolor, 80, 120)
+	wc_dry_all(d)
+	run("Watercolor big", .Watercolor, 250, 120)
+	run("Watercolor big, wet", .Watercolor, 250, 120)
+	brushes[.Watercolor].wet = 100
+	run("Watercolor into wet", .Watercolor, 250, 120) // the paper is still wet from the last two
 	t0 := now_s()
 	doc_dirty_all(d)
 	doc_refresh_comp(d)

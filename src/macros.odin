@@ -110,7 +110,7 @@ Macro_Cmd :: struct {
 	name: string,
 }
 
-// Commands that are nodes as they are. The tools (Tool_Brush ..= Tool_Smart_Select) are added to these.
+// Commands that are nodes as they are. The tools (Tool_Brush ..= Tool_Watercolor) are added to these.
 MACRO_CMDS := [?]Macro_Cmd {
 	{.Cut, "Edit", "Cut"},
 	{.Copy, "Edit", "Copy"},

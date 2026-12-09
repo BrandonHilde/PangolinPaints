@@ -570,6 +570,19 @@ dlg_brush_settings :: proc() {
 		y += 18
 		row_slider(R, y, "Bristles", &b.bristles, 0, 100, "%", HELP_BRISTLES)
 		y += 18
+	case .Watercolor:
+		text(R.x, y, "Watercolor", C_ACCENT)
+		y += 14
+		row_slider(R, y, "Water", &b.wet, 0, 100, "%", HELP_WATER)
+		y += 18
+		row_slider(R, y, "Edge darkening", &b.edge, 0, 100, "%", HELP_WC_EDGE)
+		y += 18
+		row_slider(R, y, "Granulation", &b.granulation, 0, 100, "%", HELP_GRANULATION)
+		y += 18
+		row_slider(R, y, "Drying time", &b.dry_time, 0, 120, " s", HELP_DRY_TIME)
+		y += 18
+		checkbox(R.x, y, "Clear water (no paint)", &b.alt_mode, {"Clear water", HELP_CLEAR_WATER})
+		y += 18
 	case .Smudge:
 		row_slider(R, y, "Strength", &b.strength, 0, 100, "%", HELP_SMUDGE)
 		y += 18
@@ -737,7 +750,7 @@ layer_props_record :: proc(l: ^Layer) {
 
 // A command's name as the menus and tooltips say it, for the shortcuts window.
 shortcut_name :: proc(c: Cmd) -> string {
-	if c >= .Tool_Brush && c <= .Tool_Smart_Select do return TOOL_NAMES[Tool(int(c) - int(Cmd.Tool_Brush))]
+	if c >= .Tool_Brush && c <= .Tool_Watercolor do return TOOL_NAMES[Tool(int(c) - int(Cmd.Tool_Brush))]
 	if c >= .Fx_First && c <= .Fx_Last do return FX_DEFS[Fx(int(c) - int(Cmd.Fx_First))].name
 	if c >= .Opacity_10 && c <= .Opacity_100 do return fmt.tprintf("Opacity %d%%", (int(c) - int(Cmd.Opacity_10) + 1) * 10)
 	#partial switch c {

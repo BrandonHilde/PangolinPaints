@@ -165,6 +165,7 @@ render_canvas :: proc(vp: Rect) {
 	draw_shadow(dst.x, dst.y + 3, dst.w, dst.h, 0, 14, Color{0, 0, 0, 150})
 	draw_canvas_bg(dst)
 	draw_canvas_tex(d, dst)
+	wc_sheen_draw(d, dst)
 	onion_draw(d, dst)
 	if seamless_mode {
 		// the surrounding 8 copies, so the image can be judged as a repeating texture
@@ -175,6 +176,7 @@ render_canvas :: proc(vp: Rect) {
 				if t.x >= f32(vp.x + vp.w) || t.y >= f32(vp.y + vp.h) || t.x + cw <= f32(vp.x) || t.y + ch <= f32(vp.y) do continue
 				draw_canvas_bg(t)
 				draw_canvas_tex(d, t)
+				wc_sheen_draw(d, t)
 			}
 		}
 	}

@@ -409,6 +409,7 @@ TOOL_ICONS := [Tool]Icon {
 	.Perspective    = .Perspective,
 	.Seamless       = .Seamless,
 	.Smart_Select   = .Smart_Select,
+	.Watercolor     = .Watercolor,
 }
 
 GROUP_RENAME_TIP :: "Choose the name shown at the top of this group."
@@ -718,6 +719,12 @@ options_brush :: proc(t: Tool) {
 		oslider("Wet", 66, &b.wet, 0, 100, {"Wetness", HELP_WET}, "%")
 		oslider("Bristle", 76, &b.bristles, 0, 100, {"Bristles", HELP_BRISTLES}, "%")
 		oslider("Hard", 70, &b.hardness, 0, 100, {"Hardness", HELP_HARDNESS}, "%")
+	case .Watercolor:
+		oslider("Water", 74, &b.wet, 0, 100, {"Water", HELP_WATER}, "%")
+		oslider("Edges", 72, &b.edge, 0, 100, {"Edge darkening", HELP_WC_EDGE}, "%")
+		oslider("Granulate", 92, &b.granulation, 0, 100, {"Granulation", HELP_GRANULATION}, "%")
+		oslider("Dry", 66, &b.dry_time, 0, 120, {"Drying time", HELP_DRY_TIME}, "s")
+		ocheck("Clear water", &b.alt_mode, {"Clear water", HELP_CLEAR_WATER})
 	case .Smudge:
 		oslider("Strength", 84, &b.strength, 0, 100, {"Strength", HELP_SMUDGE}, "%")
 		oslider("Hard", 70, &b.hardness, 0, 100, {"Hardness", HELP_HARDNESS}, "%")
@@ -1591,7 +1598,7 @@ panel_status :: proc() {
 		oui_tip(oui.label(uictx, "tool", name_str(&status_msg), {id = "status-tool", class = "message"}), {"Messages", "Messages from the program appear here, such as why an action could not be done."})
 	} else {
 		label := tool_title(cur_tool)
-		if (cur_tool == .Brush || cur_tool == .Oil || cur_tool == .Text) && brush_blend != .Normal {
+		if (cur_tool == .Brush || cur_tool == .Oil || cur_tool == .Watercolor || cur_tool == .Text) && brush_blend != .Normal {
 			label = fmt.tprintf("%s - %s", label, BLEND_NAMES[brush_blend])
 		}
 		oui_tip(oui.label(uictx, "tool", fmt.tprintf("%s:  %s", label, TOOL_HINT[cur_tool]), {id = "status-tool"}), tool_tip(cur_tool))

@@ -70,6 +70,7 @@ Icon :: enum {
 	Refresh,
 	Play,
 	Node_Graph,
+	Watercolor,
 }
 
 ICON_SVG := [Icon]string {
@@ -128,6 +129,7 @@ ICON_SVG := [Icon]string {
 	.Text = #load("../assets/icons/text.svg", string),
 	.Canvas_Mode = #load("../assets/icons/canvas_mode.svg", string),
 	.Node_Graph = #load("../assets/icons/node_graph.svg", string),
+	.Watercolor = #load("../assets/icons/watercolor.svg", string),
 	.Seamless = #load("../assets/icons/seamless.svg", string),
 	.Smart_Select = #load("../assets/icons/smart_select.svg", string),
 	.Perspective = #load("../assets/icons/perspective.svg", string),

@@ -61,9 +61,13 @@ Brush :: struct {
 	bristles:    int, // 0..100 strength of the bristle streaks
 	// smudge / blur / dodge
 	strength:    int, // 0..100
-	alt_mode:    bool, // blur: sharpen instead; dodge: burn instead
+	alt_mode:    bool, // blur: sharpen instead; dodge: burn instead; watercolor: clear water
 	tone:        int, // dodge/burn range: 0 shadows, 1 midtones, 2 highlights
 	clone_merged: bool, // clone: sample all layers
+	// watercolor (wet is how much water the brush carries)
+	edge:        int, // 0..100 pigment gathering where the water dries
+	granulation: int, // 0..100 pigment settling into the paper
+	dry_time:    int, // seconds the paper stays wet (0: it dries at once)
 }
 
 brush_default :: proc(t: Tool) -> Brush {
@@ -82,6 +86,9 @@ brush_default :: proc(t: Tool) -> Brush {
 		bristles  = 50,
 		strength  = 50,
 		tone      = 1,
+		edge      = 60,
+		granulation = 30,
+		dry_time  = 20,
 	}
 	#partial switch t {
 	case .Oil:
@@ -113,15 +120,24 @@ brush_default :: proc(t: Tool) -> Brush {
 		b.size = 6
 		b.hardness = 95
 		b.spacing = 5
+	case .Watercolor:
+		b.size = 60
+		b.hardness = 45
+		b.spacing = 6
+		b.opacity = 75
+		b.flow = 40
+		b.grain = 25
+		b.wet = 45
 	}
 	return b
 }
 
 // Brush <-> list of ints, for storing a group's brushes in the preferences / workspace files.
 // New fields go at the end; missing trailing values keep the base brush's.
-// The last value is a format version: lists without it predate pen pressure being on by default.
-BRUSH_INTS :: 26
+// Value 25 is a format version: lists without it predate pen pressure being on by default.
+BRUSH_INTS :: 29
 BRUSH_INTS_VERSION :: 1
+BRUSH_INTS_V1 :: 26 // values in a list saved with the version
 
 brush_to_ints :: proc(b: Brush) -> [BRUSH_INTS]int {
 	return {
@@ -129,6 +145,7 @@ brush_to_ints :: proc(b: Brush) -> [BRUSH_INTS]int {
 		b.grain, b.angle, b.roundness, int(b.tip), int(b.follow), int(b.pressure), b.taper,
 		int(b.p_size), int(b.p_opacity), int(b.airbrush), b.load, b.wet, b.bristles, b.strength,
 		int(b.alt_mode), b.tone, int(b.clone_merged), BRUSH_INTS_VERSION,
+		b.edge, b.granulation, b.dry_time,
 	}
 }
 
@@ -163,7 +180,10 @@ brush_from_ints :: proc(base: Brush, v: []int) -> Brush {
 	b.alt_mode = a[22] != 0
 	b.tone = clamp(a[23], 0, 2)
 	b.clone_merged = a[24] != 0
-	if len(v) < BRUSH_INTS && b.pressure == .Off {
+	b.edge = clamp(a[26], 0, 100)
+	b.granulation = clamp(a[27], 0, 100)
+	b.dry_time = clamp(a[28], 0, 120)
+	if len(v) < BRUSH_INTS_V1 && b.pressure == .Off {
 		// saved before pressure defaulted to on: "Off" was just the old default
 		b.pressure = .Pen
 	}
@@ -291,6 +311,33 @@ brush_presets_init :: proc() {
 		p.hardness = 90
 		add("Hard Clone", .Clone, p)
 	}
+	// (after the rest: preferences from before presets could be saved name them by index)
+	w := brush_default(.Watercolor)
+	{
+		p := w
+		add("Round Wash", .Watercolor, p)
+		p = w
+		p.tip, p.roundness, p.follow, p.size, p.hardness, p.wet = .Flat, 30, true, 70, 75, 40
+		add("Flat Wash", .Watercolor, p)
+		p = w
+		p.wet, p.edge, p.dry_time, p.hardness, p.size, p.opacity = 90, 15, 40, 20, 80, 65
+		add("Wet-in-Wet", .Watercolor, p)
+		p = w
+		p.wet, p.tip, p.grain, p.hardness, p.edge, p.size, p.flow, p.granulation = 0, .Chalk, 80, 80, 30, 40, 60, 50
+		add("Dry Brush", .Watercolor, p)
+		p = w
+		p.granulation, p.wet, p.edge = 90, 55, 45
+		add("Granulating", .Watercolor, p)
+		p = w
+		p.size, p.hardness, p.wet, p.edge, p.granulation, p.flow = 10, 80, 20, 45, 10, 60
+		add("Detail Round", .Watercolor, p)
+		p = w
+		p.opacity, p.edge, p.wet, p.hardness, p.size, p.granulation = 35, 20, 35, 40, 100, 15
+		add("Glaze", .Watercolor, p)
+		p = w
+		p.alt_mode, p.size, p.wet, p.hardness = true, 90, 60, 40
+		add("Clear Water", .Watercolor, p)
+	}
 	// start every tool on its first preset
 	for t in Tool {
 		for pr in presets {
@@ -324,7 +371,7 @@ brush_builtins :: proc(t: Tool) -> []Preset_Builtin {
 }
 
 // "Match Last Brush", the eraser's first preset: the eraser takes every setting of the brush painted with last (the
-// Brush or Oil Paint tool, whichever was picked last): its tip, size, hardness, grain, opacity and pressure. While it
+// Brush, Oil Paint or Watercolor tool, whichever was picked last): its tip, size, hardness, grain, opacity and pressure. While it
 // is the eraser's preset the eraser follows that brush: when the brush changes, or the other one is picked, the
 // eraser changes with it. Changes made to the eraser itself last until then; picking another preset stops following.
 ERASER_MATCH :: "Match Last Brush"
@@ -337,7 +384,7 @@ eraser_match_from: Tool
 
 // Once a frame: keeps last_brush_tool, and the eraser in step with it while its preset is Match Last Brush.
 eraser_match_update :: proc() {
-	if cur_tool == .Brush || cur_tool == .Oil do last_brush_tool = cur_tool
+	if cur_tool == .Brush || cur_tool == .Oil || cur_tool == .Watercolor do last_brush_tool = cur_tool
 	if name_str(&brush_preset[.Eraser]) != ERASER_MATCH do return
 	src := brush_to_ints(brushes[last_brush_tool])
 	if src == eraser_match_seen && last_brush_tool == eraser_match_from do return
@@ -356,7 +403,7 @@ brush_from_preset :: proc(t: Tool, name: string, b: ^Brush, cur: ^Name) -> bool 
 
 paint_tool :: proc(t: Tool) -> bool {
 	#partial switch t {
-	case .Brush, .Oil, .Smudge, .Eraser, .Blur, .Dodge, .Clone, .Line:
+	case .Brush, .Oil, .Watercolor, .Smudge, .Eraser, .Blur, .Dodge, .Clone, .Line:
 		return true
 	}
 	return false
@@ -479,6 +526,11 @@ Stroke :: struct {
 	mirror_n:   int,
 	mcarry:     [MIRROR_COPIES][][4]f32,
 	mcarry_ok:  [MIRROR_COPIES]bool,
+	// watercolor (watercolor.odin): the area new dabs touched since it was last worked out
+	wc_dirty:   Box, // in tiled mode it may reach past the canvas edges: it wraps around
+	wc_wrap:    bool, // tiled mode: the paint spreads across the canvas edges
+	wc_noise_x: int,
+	wc_noise_y: int,
 }
 
 stroke: Stroke
@@ -493,7 +545,7 @@ clone_src_set: bool
 clone_realign: bool
 
 stroke_uses_mask :: proc(t: Tool) -> bool {
-	return t == .Brush || t == .Eraser || t == .Clone
+	return t == .Brush || t == .Eraser || t == .Clone || t == .Watercolor
 }
 
 // Start a stroke at canvas position p. Returns false if the layer can't be painted.
@@ -538,7 +590,7 @@ stroke_begin :: proc(tool: Tool, p: Vec2, color: Color) -> bool {
 	}
 	s.target, s.empty, s.is_mask = doc_target(d)
 	s.lock_alpha = !s.is_mask && d.layers[d.active_layer].lock_alpha
-	if t == .Brush || t == .Oil {
+	if t == .Brush || t == .Oil || t == .Watercolor {
 		s.blend = brush_blend
 	}
 	s.orig = tiles_share(s.target)
@@ -566,7 +618,7 @@ stroke_begin :: proc(tool: Tool, p: Vec2, color: Color) -> bool {
 		}
 	}
 	s.paint_left = 1
-	if t == .Brush || t == .Oil {
+	if (t == .Brush || t == .Oil || t == .Watercolor) && !(t == .Watercolor && s.b.alt_mode) {
 		recent_push(color)
 	}
 	s.raw, s.sm = p, p
@@ -615,8 +667,10 @@ stroke_begin :: proc(tool: Tool, p: Vec2, color: Color) -> bool {
 			s.mcarry_ok[k] = s.carry_init
 		}
 	}
+	if t == .Watercolor do wc_begin(s)
 	// the first dab
 	stroke_dab_at(p, 0, Vec2{1, 0})
+	if t == .Watercolor do wc_flush(s, false)
 	return true
 }
 
@@ -644,6 +698,7 @@ stroke_move :: proc(p: Vec2) {
 	} else if s.b.airbrush && ui.time - s.last_dab_t > 1.0 / 30 {
 		stroke_dab_at(s.sm, s.total, s.dir)
 	}
+	if s.tool == .Watercolor do wc_flush(s, false)
 }
 
 // Emit dabs along the smoothed path: quadratic curves between point midpoints.
@@ -785,6 +840,7 @@ stroke_end :: proc() {
 			dab_apply(s, dab)
 		}
 	}
+	if s.tool == .Watercolor do wc_flush(s, true)
 	if stroke_uses_mask(s.tool) {
 		b := box_clip(s.box, d.w, d.h)
 		for y in b.y0 ..< b.y1 {
@@ -957,7 +1013,7 @@ dab_apply :: proc(s: ^Stroke, dab: Dab) {
 dab_apply_wrapped :: proc(s: ^Stroke, dab: Dab) {
 	d := doc
 	// seamless mode: stamp the dab on every wrapped copy that reaches into the canvas
-	if seamless_mode && (s.tool == .Brush || s.tool == .Eraser || s.tool == .Clone || s.tool == .Blur || s.tool == .Dodge) {
+	if seamless_mode && (s.tool == .Brush || s.tool == .Eraser || s.tool == .Clone || s.tool == .Blur || s.tool == .Dodge || s.tool == .Watercolor) {
 		w, h := f32(d.w), f32(d.h)
 		base := dab
 		base.x -= math.floor(dab.x / w) * w
@@ -970,6 +1026,7 @@ dab_apply_wrapped :: proc(s: ^Stroke, dab: Dab) {
 				dab_apply_one(s, c)
 			}
 		}
+		if s.tool == .Watercolor do wc_dirty_dab(s, dab)
 		return
 	}
 	if seamless_mode {
@@ -1009,6 +1066,8 @@ dab_apply_one :: proc(s: ^Stroke, dab: Dab) {
 	switch s.tool {
 	case .Brush, .Eraser, .Clone:
 		dab_masked(s, &e, box, alpha * f32(b.flow) / 100)
+	case .Watercolor:
+		dab_watercolor(s, &e, box, alpha * f32(b.flow) / 100)
 	case .Oil:
 		dab_oil(s, &e, box, dab, alpha)
 		// paint runs out with distance: at 70% load about 25 brush widths

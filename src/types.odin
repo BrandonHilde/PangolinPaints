@@ -227,6 +227,11 @@ Doc :: struct {
 	frame_t:      f64, // when it was picked
 	fc_used:      bool, // the frame cache holds something of this document
 	fx_cache:     map[Fx_Key]Fx_Cache, // what each layer's effects gave, by layer and frame (layerfx.odin)
+	// watercolor (watercolor.odin): when each pixel of wc_target was last wetted, in ui.time seconds
+	wc_wet:       []f32,
+	wc_target:    ^Tiles, // the grid the wet map is for (nil: nothing is wet)
+	wc_last:      f32, // when anything was last wetted
+	wc_box:       Box, // the area anything was wetted in
 }
 
 // Run of selection outline: `n` unit edges starting at (x, y).
@@ -265,6 +270,7 @@ Tool :: enum {
 	Seamless, // the view repeats the canvas and brush dabs wrap across its edges (user-visible name: Tiled Mode)
 	// tools added later go here, after the switches: tool groups and workspaces save tools by index
 	Smart_Select,
+	Watercolor,
 }
 
 // Which tools belong together: the + menu of a tool group lists them kind by kind, and a tool added to a group goes
@@ -272,6 +278,7 @@ Tool :: enum {
 TOOL_KIND := [Tool]int {
 	.Brush          = 0,
 	.Oil            = 0,
+	.Watercolor     = 0,
 	.Smudge         = 0,
 	.Eraser         = 0,
 	.Blur           = 0,
@@ -325,6 +332,7 @@ TOOL_NAMES := [Tool]string {
 	.Perspective    = "Perspective",
 	.Seamless       = "Tiled Mode",
 	.Smart_Select   = "Smart Select",
+	.Watercolor     = "Watercolor",
 }
 
 Sel_Mode :: enum {

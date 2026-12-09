@@ -170,6 +170,7 @@ doc_destroy :: proc(d: ^Doc) {
 	delete(d.layer_sel)
 	chan_free(d)
 	fx_cache_free(d)
+	wc_free(d)
 	if d.path != "" {
 		delete(d.path)
 	}
@@ -272,6 +273,7 @@ history_undo :: proc(d: ^Doc) -> bool {
 	}
 	append(&d.redo, d.s)
 	d.s = pop(&d.undo)
+	wc_dry_all(d)
 	d.modified = true
 	doc_clamp(d)
 	return true
@@ -283,6 +285,7 @@ history_redo :: proc(d: ^Doc) -> bool {
 	}
 	append(&d.undo, d.s)
 	d.s = pop(&d.redo)
+	wc_dry_all(d)
 	d.modified = true
 	doc_clamp(d)
 	return true

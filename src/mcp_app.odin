@@ -206,7 +206,7 @@ mcp_app_undo :: proc(redo: bool) -> bool {
 MCP_STROKE_TOOLS := [?]struct {
 	key:  string,
 	tool: Tool,
-} {{"brush", .Brush}, {"oil", .Oil}, {"smudge", .Smudge}, {"eraser", .Eraser}, {"blur", .Blur}, {"dodge", .Dodge}}
+} {{"brush", .Brush}, {"oil", .Oil}, {"watercolor", .Watercolor}, {"smudge", .Smudge}, {"eraser", .Eraser}, {"blur", .Blur}, {"dodge", .Dodge}}
 
 // What stops painting on the active layer, or "".
 @(private = "file")
@@ -592,7 +592,7 @@ STROKE_SCHEMA :: `{"type":"object","properties":{
 "strokes":{"type":"array","minItems":1,"description":"Each stroke: its points and, optionally, its own settings (which override the ones given at the top).","items":{"type":"object","properties":{
  "points":{"type":"array","description":"[[x, y], ...] in canvas pixels. The stroke follows straight lines between them, corners included (see smooth); one point paints a dab.","items":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2}},
  "color":{"type":["string","array"]},"size":{"type":"number"},"opacity":{"type":"number"},"flow":{"type":"number"},"hardness":{"type":"number"},"strength":{"type":"number"},"tool":{"type":"string"},"preset":{"type":"string"},"taper":{"type":"boolean"},"smooth":{"type":"boolean"}},"required":["points"]}},
-"tool":{"type":"string","enum":["brush","oil","smudge","eraser","blur","dodge"],"description":"Default brush."},
+"tool":{"type":"string","enum":["brush","oil","watercolor","smudge","eraser","blur","dodge"],"description":"Default brush."},
 "color":{"type":["string","array"],"description":"\"#rrggbb\", \"#rrggbbaa\", a CSS name or [r, g, b(, a)]. Default: the foreground color."},
 "size":{"type":"number","description":"Diameter in canvas pixels."},
 "opacity":{"type":"number","description":"1..100: how solid one stroke is at most."},

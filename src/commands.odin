@@ -173,6 +173,7 @@ Cmd :: enum {
 	Tool_Perspective,
 	Tool_Seamless,
 	Tool_Smart_Select, // after the switches, as in `Tool`
+	Tool_Watercolor,
 	// adjustments and filters (must stay in the same order as `Fx`)
 	Fx_First,
 	Fx_Last = Fx_First + len(Fx) - 1,
@@ -262,6 +263,7 @@ SHORTCUTS := [?]Shortcut {
 	{.Toggle_Snap, .SEMICOLON, true, true, false},
 	{.Tool_Brush, .B, false, false, false},
 	{.Tool_Oil, .N, false, false, false},
+	{.Tool_Watercolor, .N, false, true, false},
 	{.Tool_Smudge, .R, false, false, false},
 	{.Tool_Blur, .R, false, true, false},
 	{.Tool_Eraser, .E, false, false, false},
@@ -464,7 +466,7 @@ run_cmd :: proc(cmd: Cmd) {
 	} else if cmd >= .Opacity_10 && cmd <= .Opacity_100 {
 		macro_record("brush.Opacity", "opacity", fmt.tprint((int(cmd) - int(Cmd.Opacity_10) + 1) * 10))
 	}
-	if cmd >= .Tool_Brush && cmd <= .Tool_Smart_Select {
+	if cmd >= .Tool_Brush && cmd <= .Tool_Watercolor {
 		select_tool_in_group(Tool(int(cmd) - int(Cmd.Tool_Brush)))
 		return
 	}
@@ -506,7 +508,7 @@ run_cmd :: proc(cmd: Cmd) {
 		return
 	}
 	switch cmd {
-	case .None, .Tool_Brush ..= .Tool_Smart_Select, .Fx_First ..= .Fx_Last, .Ws_First ..= .Ws_Last, .Opacity_10 ..= .Opacity_100, .Macro_First ..= .Macro_Last, .Recent_First ..= .Recent_Last:
+	case .None, .Tool_Brush ..= .Tool_Watercolor, .Fx_First ..= .Fx_Last, .Ws_First ..= .Ws_Last, .Opacity_10 ..= .Opacity_100, .Macro_First ..= .Macro_Last, .Recent_First ..= .Recent_Last:
 	case .New:
 		dialog_open(.New_Doc)
 	case .Open:

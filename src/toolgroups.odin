@@ -168,7 +168,7 @@ tool_groups_default :: proc() {
 		append(&g.tools, ..tools)
 		append(&tool_groups, g)
 	}
-	add("Paint", .ONE, .Brush, .Oil, .Smudge, .Eraser, .Blur, .Dodge)
+	add("Paint", .ONE, .Brush, .Oil, .Watercolor, .Smudge, .Eraser, .Blur, .Dodge)
 	add("Draw", .TWO, .Clone, .Bucket, .Gradient, .Line, .Picker, .Text)
 	add("Select", .THREE, .Select_Rect, .Select_Ellipse, .Lasso, .Wand, .Smart_Select)
 	add("Transform", .FOUR, .Move, .Transform, .Crop)

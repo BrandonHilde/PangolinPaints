@@ -403,8 +403,7 @@ maker_set :: proc(tip: bool, pix: []Color, w, h: int, sel: []u8 = nil) {
 	if tip {
 		if bm.b.tip != .Image {
 			bm.shape = bm.b.tip
-			bm.b.hardness = 100 // the whole picture
-			if bm.b.spacing < 15 && !bm.b.follow do bm.b.spacing = 15 // so the picture shows, rather than a smear of it
+			brush_picture_setup(&bm.b)
 		}
 	} else {
 		if bm.b.grain == 0 do bm.b.grain = 70
@@ -569,7 +568,95 @@ MP_PASTE :: 3
 @(private = "file")
 MP_NONE :: 4
 @(private = "file")
+MP_MAKER :: 5
+@(private = "file")
 MP_BUILTIN :: 100
+
+// The menu a brush's picture is picked from, under `r`; maker_picked acts on the choice.
+@(private = "file")
+picture_menu :: proc(pid: u32, r: Rect, tip, has: bool, to_maker := false) {
+	popup_begin(pid, r, 160)
+	popup_item(doc.sel != nil ? "From the Selection" : "From the Canvas", MP_CANVAS, tip = "Use the selected part of the painting, or all of it: the active layer, or everything visible where that is empty.")
+	popup_item("From a File...", MP_FILE, tip = "Use any picture file, or a GIMP brush (.gbr).")
+	popup_item("From the Clipboard", MP_PASTE, enabled = clip.pix != nil, tip = "Use what was copied last with Edit > Copy.")
+	popup_item(tip ? "No Picture (Plain Tip)" : "No Picture (Plain Paper)", MP_NONE, enabled = has, tip = "Take the picture away.")
+	if to_maker do popup_item("Open in the Brush Maker...", MP_MAKER, tip = "Invert the picture, keep its colors, add a texture, and save the brush to share it.")
+	popup_sep()
+	if tip {
+		for n, i in BUILTIN_TIPS do popup_item(n, MP_BUILTIN + i, tip = "One of the built-in tips.")
+	} else {
+		for n, i in BUILTIN_TEXTURES do popup_item(n, MP_BUILTIN + i, tip = "One of the built-in textures.")
+	}
+}
+
+// Puts the picture picked in picture_menu on the maker's brush.
+@(private = "file")
+maker_picked :: proc(pid: u32, tip: bool) {
+	if ui.popup_result_id != pid do return
+	p := tip ? &bm.tip : &bm.tex
+	ui.popup_result_id = 0
+	switch v := ui.popup_result_val; v {
+	case MP_CANVAS:
+		if pix, w, h, sel, ok := canvas_picture(); ok {
+			if !tip {
+				delete(sel)
+				sel = nil
+			}
+			maker_set(tip, pix, w, h, sel)
+		}
+	case MP_FILE:
+		if path, ok := native_dialog(false, tip ? "Tip picture" : "Texture picture", FILTERS_BRUSH_PIC[:], "png", ""); ok {
+			defer delete(path)
+			if pix, w, h, lok := brush_picture_load(path); lok {
+				maker_set(tip, pix, w, h)
+			} else {
+				set_statusf("Cannot read %s", path_basename(path))
+			}
+		}
+	case MP_PASTE:
+		if clip.pix != nil do maker_set(tip, slice.clone(clip.pix), clip.w, clip.h)
+	case MP_NONE:
+		pic_free(p)
+		maker_apply(tip)
+	case:
+		// (used as it is, under its own id: no file needed for it until the brush is exported)
+		bid := builtin_img_id(tip ? BUILTIN_TIPS[v - MP_BUILTIN] : BUILTIN_TEXTURES[v - MP_BUILTIN])
+		if m := brush_img_get(bid); m != nil {
+			if tip do bm.b.tip_color = false
+			maker_set(tip, make([]Color, 1), 1, 1) // sets the brush up for a picture
+			maker_from_img(bid, tip)
+			if tip do bm.b.tip, bm.b.tip_id = .Image, bid
+			else do bm.b.tex_id = bid
+		}
+	}
+}
+
+// Sets a brush up to show a picture as it is: hard to the edge, and with its dabs far enough apart to tell them from a smear.
+brush_picture_setup :: proc(b: ^Brush) {
+	b.hardness = 100
+	if b.spacing < 15 && !b.follow do b.spacing = 15
+}
+
+// Brush Settings' button for the Image tip: puts a picture on the brush in hand, with no need to save a brush first.
+// `open` shows its menu right away.
+brush_tip_button :: proc(r: Rect, t: Tool, open: bool) {
+	pid := make_id({}, "settings-tip-menu")
+	if button(r, "Picture...", {"Tip picture", "Pick the picture this brush stamps: your painting, a file, the clipboard, or a built-in one."}) || open {
+		picture_menu(pid, r, true, true, to_maker = true)
+	}
+	if ui.popup_result_id != pid do return
+	if ui.popup_result_val == MP_MAKER {
+		ui.popup_result_id = 0
+		brush_maker_new()
+		return
+	}
+	none := ui.popup_result_val == MP_NONE
+	maker_begin(t, brushes[t])
+	maker_picked(pid, true)
+	if bm.b.tip == .Image || none do brushes[t] = bm.b // (a picture with nothing in it to paint leaves the brush as it was)
+	pic_free(&bm.tip)
+	pic_free(&bm.tex)
+}
 
 // One picture of the maker: how it looks, where it comes from, and its options.
 @(private = "file")
@@ -599,55 +686,9 @@ maker_pic_ui :: proc(r: Rect, tip: bool) {
 	pid := make_id({}, tip ? "maker-tip-menu" : "maker-tex-menu")
 	br := Rect{x, r.y + 13, r.w - 80, 16}
 	if button(br, "Picture...", {"Picture", "Take the picture from your painting, a file, the clipboard, or the built-in ones."}) {
-		popup_begin(pid, br, 160)
-		popup_item(doc.sel != nil ? "From the Selection" : "From the Canvas", MP_CANVAS, tip = "Use the selected part of the painting, or all of it: the active layer, or everything visible where that is empty.")
-		popup_item("From a File...", MP_FILE, tip = "Use any picture file, or a GIMP brush (.gbr).")
-		popup_item("From the Clipboard", MP_PASTE, enabled = clip.pix != nil, tip = "Use what was copied last with Edit > Copy.")
-		popup_item(tip ? "No Picture (Plain Tip)" : "No Picture (Plain Paper)", MP_NONE, enabled = p.pix != nil, tip = "Take the picture away.")
-		popup_sep()
-		if tip {
-			for n, i in BUILTIN_TIPS do popup_item(n, MP_BUILTIN + i, tip = "One of the built-in tips.")
-		} else {
-			for n, i in BUILTIN_TEXTURES do popup_item(n, MP_BUILTIN + i, tip = "One of the built-in textures.")
-		}
+		picture_menu(pid, br, tip, p.pix != nil)
 	}
-	if ui.popup_result_id == pid {
-		ui.popup_result_id = 0
-		switch v := ui.popup_result_val; v {
-		case MP_CANVAS:
-			if pix, w, h, sel, ok := canvas_picture(); ok {
-				if !tip {
-					delete(sel)
-					sel = nil
-				}
-				maker_set(tip, pix, w, h, sel)
-			}
-		case MP_FILE:
-			if path, ok := native_dialog(false, tip ? "Tip picture" : "Texture picture", FILTERS_BRUSH_PIC[:], "png", ""); ok {
-				defer delete(path)
-				if pix, w, h, lok := brush_picture_load(path); lok {
-					maker_set(tip, pix, w, h)
-				} else {
-					set_statusf("Cannot read %s", path_basename(path))
-				}
-			}
-		case MP_PASTE:
-			if clip.pix != nil do maker_set(tip, slice.clone(clip.pix), clip.w, clip.h)
-		case MP_NONE:
-			pic_free(p)
-			maker_apply(tip)
-		case:
-			// (used as it is, under its own id: no file needed for it until the brush is exported)
-			bid := builtin_img_id(tip ? BUILTIN_TIPS[v - MP_BUILTIN] : BUILTIN_TEXTURES[v - MP_BUILTIN])
-			if m := brush_img_get(bid); m != nil {
-				if tip do bm.b.tip_color = false
-				maker_set(tip, make([]Color, 1), 1, 1) // sets the brush up for a picture
-				maker_from_img(bid, tip)
-				if tip do bm.b.tip, bm.b.tip_id = .Image, bid
-				else do bm.b.tex_id = bid
-			}
-		}
-	}
+	maker_picked(pid, tip)
 	y := r.y + 34
 	if p.pix != nil {
 		if checkbox(x, y, "Invert", &p.invert, {"Invert", tip ? "Swap what paints and what doesn't." : "Swap the high points and the hollows."}) do maker_apply(tip)
@@ -660,8 +701,11 @@ maker_pic_ui :: proc(r: Rect, tip: bool) {
 			checkbox(x, y, "Cuts in", &bm.b.tex_cut, {"Cuts in", HELP_TEX_CUT})
 		}
 	} else if tip {
-		combo_enum(Rect{x, y, r.w - 80, 14}, TIP_NAMES, &bm.b.tip, {"Brush tip", HELP_TIP})
-		if bm.b.tip == .Image do bm.b.tip = .Round // (that takes a picture)
+		shape := bm.b.tip
+		if combo_enum(Rect{x, y, r.w - 80, 14}, TIP_NAMES, &shape, {"Brush tip", HELP_TIP}) {
+			if shape == .Image do picture_menu(pid, br, true, false) // (it takes a picture: which one?)
+			else do bm.b.tip = shape
+		}
 	}
 }
 

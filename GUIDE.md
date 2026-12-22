@@ -165,6 +165,22 @@ out of the box (unless its Pressure setting is turned Off), and the eraser end o
 watercolor tools. The mouse paints at full pressure, or with simulated pressure (taper / speed) if a brush is set to it. If pressure doesn't register, make sure Windows Ink is
 enabled in the Wacom driver's tablet properties.
 
+## Making a brush from your own picture
+1. **Draw the tip.** Brushes > Paint a New Tip opens a white 512 x 512 canvas. Draw what one dab should look like: black
+   paints, white doesn't, and gray paints lightly. Empty space around the drawing is cut off.
+2. **Turn it into a brush.** Brushes > Make Brush from Canvas opens the Brush Maker with your drawing as the tip.
+3. **Set it up**, with the sample stroke showing the result. For separate stamps, turn Spacing up to about 100%. For a
+   natural, uneven mark, turn up Angle jitter, Size jitter and Scatter. For a solid stroke, keep Spacing around 5 to 15%.
+4. **Name it and Save.** The brush is picked straight away, and stays in the tool's preset list and the Brush Library (F6).
+
+To use a picture made in another program, skip the first two steps: pick Brushes > Make a Brush, then Picture > From a File
+under Tip. Black on white works, and so does a PNG with a transparent background, where whatever isn't transparent paints.
+If it comes out inside out (white on black), tick Invert. Tick **Its own colors** to stamp a picture in its own colors; that
+needs a transparent background and the Brush tool.
+
+For a quick try without the Brush Maker, set Tip to **Image** in Brush Settings (F5) and pick a picture there. Use Save as
+Preset to keep the result: like any other change to a brush, it is otherwise gone when the app closes.
+
 ## Shortcuts (F1 in the app shows the full list)
 | | |
 |-|-|

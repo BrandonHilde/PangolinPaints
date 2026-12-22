@@ -413,7 +413,7 @@ HELP_REACH :: "How far around it each spot looks for colors to merge with, as a 
 HELP_BLEND_ALL :: "Merge what you see with all visible layers combined, and paint the result on the active layer. On an empty layer above, this blends a painting without changing it."
 HELP_ANGLE :: "The direction a brush that isn't round points in. Shift moves by 5 degrees."
 HELP_ROUNDNESS :: "Squash the tip: 100 is round, low values make a thin ellipse. Angle sets its direction."
-HELP_TIP :: "The shape of the dab: Round is soft or hard, Bristle streaky, Chalk grainy, Flat is squared off for calligraphy and knives, and Image stamps a picture."
+HELP_TIP :: "The shape of the dab: Round is soft or hard, Bristle streaky, Chalk grainy, Flat is squared off for calligraphy and knives, and Image stamps a picture: your own, from the painting or a file, or a built-in one."
 HELP_FOLLOW :: "Turn the tip as the stroke changes direction, like a real flat brush."
 HELP_PRESSURE :: "What varies the stroke when there is no tablet pen. Taper thins its ends, Speed thins fast strokes. A pen's own pressure is used whenever a pen is in use, unless this is Off."
 HELP_TAPER :: "How long the thin ends of a tapered stroke are."

@@ -558,10 +558,16 @@ dlg_brush_settings :: proc() {
 	row_slider(L, y, "Roundness", &b.roundness, 5, 100, "%", HELP_ROUNDNESS)
 	y += 20
 	tip_text(L.x, y + 3, "Tip", C_TEXT, {"Brush tip", HELP_TIP})
-	if tip := b.tip; combo_enum(Rect{L.x + 96, y, 90, 14}, TIP_NAMES, &tip, {"Brush tip", HELP_TIP}) {
-		if tip == .Image && brush_img_get(b.tip_id) == nil do b.tip_id = builtin_img_id("Sponge") // (the Brush Maker takes others)
+	pick := false
+	if tip := b.tip; combo_enum(Rect{L.x + 96, y, b.tip == .Image ? 50 : 90, 14}, TIP_NAMES, &tip, {"Brush tip", HELP_TIP}) {
+		if tip == .Image && b.tip != .Image {
+			pick = true // which picture? (the one it had last, or a built-in one, until that is answered)
+			if brush_img_get(b.tip_id) == nil do b.tip_id = builtin_img_id("Sponge")
+			brush_picture_setup(b)
+		}
 		b.tip = tip
 	}
+	if b.tip == .Image do brush_tip_button(Rect{L.x + 150, y, L.w - 150, 14}, t, pick)
 	y += 18
 	checkbox(L.x, y, "Rotate with stroke direction", &b.follow, {"Rotate with stroke direction", HELP_FOLLOW})
 

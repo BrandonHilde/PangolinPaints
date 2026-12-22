@@ -43,7 +43,7 @@ Icons are SVG files in `assets/icons` (24 x 24, drawn in `currentColor` with rou
 `assets/icon`; both are built into the executable and rasterised at the screen's resolution by `src/svg.odin`.
 
 ## Releases
-A tag such as `v0.9.0-beta` (matching `APP_VERSION` in `src/brand.odin`) runs `.github/workflows/release.yml`: it builds Windows, macOS and Linux bundles, runs `--selftest` inside each, and makes a draft GitHub release to try before publishing. Actions > Release > Run workflow builds the bundles without releasing. The workflow and the packaging script (`libs/shared/release/package.sh`) live in [PangolinShared](https://github.com/BrandonHilde/PangolinShared).
+A tag such as `v1.0.0` (matching `APP_VERSION` in `src/brand.odin`) runs `.github/workflows/release.yml`: it builds Windows, macOS and Linux bundles, runs `--selftest` inside each, and makes a draft GitHub release to try before publishing. Actions > Release > Run workflow builds the bundles without releasing. The workflow and the packaging script (`libs/shared/release/package.sh`) live in [PangolinShared](https://github.com/BrandonHilde/PangolinShared).
 
 ## License
 BSD 3-Clause. See [LICENSE](LICENSE).

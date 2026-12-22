@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/BrandonHilde/PangolinPaints/releases"><strong>Download the beta</strong></a>
+  <a href="https://github.com/BrandonHilde/PangolinPaints/releases"><strong>Download</strong></a>
   ·
   <a href="GUIDE.md">Guide</a>
   ·
@@ -23,13 +23,13 @@
 
 ## Download
 
-**Version 0.9.0-beta.** This is a beta: it's ready to use, and we'd love to hear what goes wrong.
+**Version 1.0.0.** If something goes wrong, we'd love to hear about it.
 
 | Your computer | Download |
 |---|---|
-| **Windows** 10 or 11 | [PangolinPaints-0.9.0-beta-windows.zip](https://github.com/BrandonHilde/PangolinPaints/releases/download/v0.9.0-beta/PangolinPaints-0.9.0-beta-windows.zip) |
-| **macOS** 11 or later, Apple silicon (M1 or newer) | [PangolinPaints-0.9.0-beta-macos.zip](https://github.com/BrandonHilde/PangolinPaints/releases/download/v0.9.0-beta/PangolinPaints-0.9.0-beta-macos.zip) |
-| **Linux**, 64-bit (Ubuntu 22.04, Fedora 36, Debian 12 or newer) | [PangolinPaints-0.9.0-beta-linux.tar.gz](https://github.com/BrandonHilde/PangolinPaints/releases/download/v0.9.0-beta/PangolinPaints-0.9.0-beta-linux.tar.gz) |
+| **Windows** 10 or 11 | [PangolinPaints-1.0.0-windows.zip](https://github.com/BrandonHilde/PangolinPaints/releases/download/v1.0.0/PangolinPaints-1.0.0-windows.zip) |
+| **macOS** 11 or later, Apple silicon (M1 or newer) | [PangolinPaints-1.0.0-macos.zip](https://github.com/BrandonHilde/PangolinPaints/releases/download/v1.0.0/PangolinPaints-1.0.0-macos.zip) |
+| **Linux**, 64-bit (Ubuntu 22.04, Fedora 36, Debian 12 or newer) | [PangolinPaints-1.0.0-linux.tar.gz](https://github.com/BrandonHilde/PangolinPaints/releases/download/v1.0.0/PangolinPaints-1.0.0-linux.tar.gz) |
 
 All versions are on the [releases page](https://github.com/BrandonHilde/PangolinPaints/releases).
 
@@ -37,7 +37,7 @@ All versions are on the [releases page](https://github.com/BrandonHilde/Pangolin
 
 1. **Unzip** the download anywhere you like. Nothing needs installing.
 2. **Open** `PangolinPaints.exe` (Windows), `Pangolin Paints.app` (macOS) or `PangolinPaints` (Linux).
-3. **The first time only**, your computer may want to check with you, because the beta isn't signed yet:
+3. **The first time only**, your computer may want to check with you, because the app isn't signed yet:
    - **Windows:** "Windows protected your PC". Click **More info**, then **Run anyway**.
    - **macOS:** it says the app can't be opened. Go to **System Settings > Privacy & Security** and click
      **Open Anyway**. On macOS 14 or earlier, right-click the app and choose **Open**.

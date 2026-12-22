@@ -69,6 +69,8 @@ prefs_load :: proc() {
 	}
 	defer delete(data)
 	text := string(data)
+	groups_tools_known = TOOLS_0_9
+	defer tool_groups_add_new()
 	for line in strings.split_lines_iterator(&text) {
 		eq := strings.index_byte(line, '=')
 		if eq < 0 {

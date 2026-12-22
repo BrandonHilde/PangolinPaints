@@ -401,6 +401,36 @@ group_unescape :: proc(s: string) -> string {
 	return strings.to_string(sb)
 }
 
+// Tools added after 0.9.0-beta, each with the tool it goes beside in groups saved before it existed. Without this,
+// someone updating would keep a toolbar that never shows them.
+@(private = "file")
+TOOLS_NEW := [?][2]Tool{{.Watercolor, .Oil}, {.Blender, .Smudge}}
+
+TOOLS_0_9 :: int(Tool.Watercolor) // how many tools there were in 0.9.0-beta, whose files don't say
+
+// How many tools there were when the groups being loaded were saved ("tools_known" in the file).
+groups_tools_known := TOOLS_0_9
+
+// After loading groups: adds the tools that are newer than the file. A tool that was there when it was saved and
+// isn't in a group was taken out on purpose, so it stays out.
+tool_groups_add_new :: proc() {
+	for p in TOOLS_NEW {
+		t, beside := p[0], p[1]
+		if int(t) < groups_tools_known do continue
+		present := false
+		for &g in tool_groups do if tool_group_has(&g, t) do present = true
+		if present do continue
+		add: for &g in tool_groups {
+			if g.pen_eraser do continue
+			for x, i in g.tools {
+				if x != beside do continue
+				inject_at(&g.tools, i + 1, t)
+				break add
+			}
+		}
+	}
+}
+
 tool_groups_parse :: proc(s: string) {
 	tool_groups_clear()
 	for part in strings.split(s, ";", context.temp_allocator) {

@@ -38,7 +38,7 @@ workspace_write :: proc(sb: ^strings.Builder) {
 		b := &brushes[t]
 		fmt.sbprintf(sb, "brush_preset_%d=%s\nsize_%d=%d\nopacity_%d=%d\n", int(t), name_str(&brush_preset[t]), int(t), b.size, int(t), b.opacity)
 	}
-	fmt.sbprintf(sb, "groups=%s\n", tool_groups_serialize())
+	fmt.sbprintf(sb, "tools_known=%d\ngroups=%s\n", len(Tool), tool_groups_serialize())
 	fmt.sbprintf(sb, "swatches=")
 	for c, i in swatches {
 		fmt.sbprintf(sb, "%s%s", i > 0 ? "," : "", color_hex(c))
@@ -49,6 +49,9 @@ workspace_write :: proc(sb: ^strings.Builder) {
 // Applies one `key=value` line if it belongs to a workspace.
 workspace_apply_line :: proc(key, sval: string) -> bool {
 	switch key {
+	case "tools_known":
+		if n, ok := strconv.parse_int(sval); ok do groups_tools_known = n
+		return true
 	case "groups":
 		tool_groups_parse(sval)
 		group_key_wait = -1
@@ -112,11 +115,13 @@ workspace_apply_text :: proc(text: string) -> bool {
 		return false
 	}
 	rest := text
+	groups_tools_known = TOOLS_0_9
 	for line in strings.split_lines_iterator(&rest) {
 		eq := strings.index_byte(line, '=')
 		if eq < 0 do continue
 		workspace_apply_line(strings.trim_space(line[:eq]), strings.trim_space(line[eq + 1:]))
 	}
+	tool_groups_add_new()
 	return true
 }
 

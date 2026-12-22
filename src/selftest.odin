@@ -94,6 +94,16 @@ selftest :: proc() -> int {
 		check(len(tool_groups) == 1 && name_str(&tool_groups[0].own_preset[.Brush]) == ODD && tool_groups[0].own_brushes[.Brush].size == 33, "a group's preset name survives the separators in its line")
 		tool_groups_parse("49:0:::0:Paint:0/2/40/100/100/80/8")
 		check(len(tool_groups) == 1 && name_str(&tool_groups[0].own_preset[.Brush]) == presets[2].name, "group preferences from before saved presets still load")
+		// groups saved before Watercolor and Blend existed get them, beside their relatives, and only once
+		check(workspace_apply_text("ppws=1\ngroups=0:3,2:::1:Pen::;49:0,1,2,3:::0:Paint:"), "a workspace from 0.9.0-beta loads")
+		check(slice.equal(tool_groups[1].tools[:], []Tool{.Brush, .Oil, .Watercolor, .Smudge, .Blender, .Eraser}), "tools newer than a saved toolbar are added beside their relatives")
+		check(len(tool_groups[0].tools) == 2, "the pen eraser's group is left as it was")
+		again := strings.clone(workspace_text(), context.temp_allocator)
+		check(workspace_apply_text(again) && len(tool_groups[1].tools) == 6, "loading it again doesn't add them twice")
+		ordered_remove(&tool_groups[1].tools, 2)
+		again = strings.clone(workspace_text(), context.temp_allocator)
+		check(workspace_apply_text(again) && !tool_group_has(&tool_groups[1], .Watercolor), "a new tool taken out of the toolbar stays out")
+		check(workspace_apply_text("groups=49:7,8:::0:Fill:") && len(tool_groups) == 1 && len(tool_groups[0].tools) == 2, "a toolbar with none of their relatives is left alone")
 		check(workspace_apply_line("preset_0", "1") && name_str(&brush_preset[.Brush]) == presets[1].name, "workspaces from before saved presets still load")
 		check(workspace_apply_line("brush_preset_0", ODD) && brushes[.Brush].size == 33 && name_str(&brush_preset[.Brush]) == ODD, "workspaces pick a tool's preset by name")
 

@@ -152,7 +152,8 @@ brush_library_open :: proc() {
 }
 
 dlg_brush_library :: proc() {
-	c := dialog_frame("Brush Library", 648, 440, false)
+	// in a short window the list gets shorter, so the buttons under it stay in view
+	c := dialog_frame("Brush Library", 648, clamp(i32(ui.h) - 8, 260, 440), false)
 	y := c.y
 	// what is listed
 	tools := macro_brush_tools()

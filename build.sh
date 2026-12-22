@@ -49,7 +49,8 @@ elif [ "$(uname)" = Darwin ] && command -v brew >/dev/null 2>&1; then
 	link="-L$(brew --prefix)/lib"
 fi
 if [ "$(uname)" = Darwin ]; then
-	link="$link -Wl,-rpath,@executable_path/../Frameworks"
+	# Odin marks the program for the macOS it was built on, so say the oldest one it should run on (LSMinimumSystemVersion)
+	link="$link -Wl,-rpath,@executable_path/../Frameworks -mmacosx-version-min=11.0"
 fi
 if [ -n "$link" ]; then set -- "$@" "-extra-linker-flags:$link"; fi
 odin build src "$@"

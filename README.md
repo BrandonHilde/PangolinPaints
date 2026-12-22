@@ -19,7 +19,7 @@
   <a href="DEVELOPING.md">For developers</a>
 </p>
 
-![Pangolin Paints with an oil painting of a pangolin open](docs/screenshots/paints-editor.png)
+![Pangolin Paints with an oil painting of a mountain lake at sunset open](docs/screenshots/paints-editor.png)
 
 ## Download
 
@@ -70,12 +70,26 @@ Each download has an `INSTALL.txt` with the details, including where your settin
 - **Open your files**, including Photoshop (`.psd`) and Krita (`.kra`) files with their layers, along with PNG, JPG,
   WebP, TIFF and more. Export to PNG, JPG, TIFF, BMP, TGA and QOI.
 
-![Oil paint strokes in Pangolin Paints](docs/screenshots/paints-oil-paint.png)
+![Oil paint strokes up close in Pangolin Paints](docs/screenshots/paints-oil-paint.png)
+
+![The Brush Library, with a sample stroke of every brush](docs/screenshots/paints-brush-library.png)
 
 ![Painting on the red channel alone, shown in Raw view](docs/screenshots/paints-color-channels.png)
 
 Every control tells you what it does when you rest the pointer on it, and **F1** lists all the shortcuts. The
 [full guide](GUIDE.md) covers everything in detail.
+
+## Made with Pangolin Paints
+
+![Lake at Golden Hour, an oil painting of a fisherman on a mountain lake](docs/gallery/lake-at-golden-hour.jpg)
+
+<p align="center">
+  <img src="docs/gallery/watercolor-poppies.jpg" width="49%" alt="Red poppies in watercolor">
+  <img src="docs/gallery/moon-jellies.jpg" width="49%" alt="Glowing jellyfish in deep blue water">
+</p>
+
+Oil, watercolor, and soft brushes on Screen layers. An AI agent painted these with the app's own brushes, through its
+built-in [MCP server](GUIDE.md#ai-agents).
 
 ## The Pangolin family
 

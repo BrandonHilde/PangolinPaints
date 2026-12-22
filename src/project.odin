@@ -412,6 +412,14 @@ open_path :: proc(path: string) {
 		}
 		return
 	}
+	if lower_ext(path) == BRUSH_EXT {
+		brush_import_path(path)
+		return
+	}
+	if lower_ext(path) == ".gbr" {
+		brush_maker_from_file(path)
+		return
+	}
 	d, err := doc_load(path)
 	if err != "" {
 		show_message("Open", err)

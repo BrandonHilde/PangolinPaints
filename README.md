@@ -52,7 +52,12 @@ Each download has an `INSTALL.txt` with the details, including where your settin
   bristle streaks, with presets from a detail sable to a palette knife and thick impasto.
 - **Paint in watercolor.** Transparent washes glaze over each other, dry with darker edges and settle into the
   paper's grain. Turn Dry Paint down and a stroke bleeds into the paint under it instead, wet-in-wet.
-- **Blend and touch up** with smudge, blur, sharpen, dodge, burn and a clone stamp.
+- **Make and share brushes.** Turn a drawing, a photo or part of your painting into a brush tip or a texture, and share
+  it as a `.pbrush` file, an [open format](docs/BRUSH_FORMAT.md) anyone can make brushes for.
+- **Blend colors your way**: melt, smear, soften edges, break up dry like pastel, or merge only the hue, with mixing
+  that can work like real paint, so blue and yellow make green.
+- **Touch up** with smudge, blur, sharpen, dodge, burn and a clone stamp.
+- **Keep favorites**: the brushes, tools, macros and effects you use most, one key away.
 - **Use layers** with 17 blend modes, layer masks, groups, editable text and live effects.
 - **Edit photos**: levels, curves, hue and saturation, color balance, blurs, sharpening and more, all with a live
   preview, plus selections with feathering and a smart select tool that follows edges.

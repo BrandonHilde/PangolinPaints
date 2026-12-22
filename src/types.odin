@@ -266,6 +266,7 @@ Tool :: enum {
 	// tools added later go here, after the switches: tool groups and workspaces save tools by index
 	Smart_Select,
 	Watercolor,
+	Blender, // (user-visible name: Blend)
 }
 
 // Which tools belong together: the + menu of a tool group lists them kind by kind, and a tool added to a group goes
@@ -275,6 +276,7 @@ TOOL_KIND := [Tool]int {
 	.Oil            = 0,
 	.Watercolor     = 0,
 	.Smudge         = 0,
+	.Blender        = 0,
 	.Eraser         = 0,
 	.Blur           = 0,
 	.Dodge          = 0,
@@ -328,6 +330,7 @@ TOOL_NAMES := [Tool]string {
 	.Seamless       = "Tiled Mode",
 	.Smart_Select   = "Smart Select",
 	.Watercolor     = "Watercolor",
+	.Blender        = "Blend",
 }
 
 Sel_Mode :: enum {

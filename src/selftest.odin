@@ -3,6 +3,7 @@ package pangolin
 import "core:fmt"
 import "core:math"
 import "core:os"
+import "core:slice"
 import "core:strings"
 import "core:time"
 
@@ -2334,12 +2335,404 @@ selftest :: proc() -> int {
 		check(group_index_moved(2, 2, 0) == 0 && group_index_moved(0, 2, 0) == 1 && group_index_moved(-1, 2, 0) == -1, "group indices follow a move up")
 	}
 
+	selftest_brushes()
+	selftest_blend()
+
 	if fails == 0 {
 		fmt.println("selftest: all passed")
 	} else {
 		fmt.printf("selftest: %d failure(s)\n", fails)
 	}
 	return fails
+}
+
+// Texture brushes: pictures, brush files, the library, favorites.
+@(private = "file")
+selftest_brushes :: proc() {
+	white, ink := Color{255, 255, 255, 255}, Color{20, 40, 120, 255}
+	brushes0, names0, tool0 := brushes, brush_preset, cur_tool
+	defer brushes, brush_preset, cur_tool = brushes0, names0, tool0
+	DIR :: "selftest-brushes/"
+	lib_dir_override = fmt.aprintf("%s%s", gfx_data_dir(), DIR)
+	defer {
+		// only what this test wrote
+		for sub in ([?]string{"pictures/", ""}) {
+			dir := fmt.tprintf("%s%s", lib_dir_override, sub)
+			files, _ := os.read_directory_by_path(dir, -1, context.temp_allocator)
+			for f in files do if f.type != .Directory do os.remove(f.fullpath)
+			os.remove(strings.trim_suffix(dir, "/"))
+		}
+		delete(lib_dir_override)
+		lib_dir_override = ""
+		brush_lib_refresh()
+	}
+	brush_lib_refresh()
+	check(len(lib_brushes) == 0, "the library is empty without a folder")
+
+	// a picture with an L in it: black on white, and in color on clear
+	L :: proc(w, h: int, on, off: Color) -> []Color {
+		p := make([]Color, w * h, context.temp_allocator)
+		for &c, i in p {
+			x, y := i % w, i / w
+			c = x < w / 4 || y >= h * 3 / 4 ? on : off
+		}
+		return p
+	}
+	bw := L(64, 64, BLACK, white)
+	png, ok := tip_png_make(bw, 64, 64, false, false)
+	tip, iok := brush_img_add(.Tip, png)
+	check(ok && iok && tip > 0, "a picture becomes a tip")
+	again, _ := brush_img_add(.Tip, png)
+	check(again == tip, "the same picture has the same id")
+	as_tex, _ := brush_img_add(.Texture, png)
+	check(as_tex != tip, "a picture used another way has another id")
+	m := brush_img_get(tip)
+	check(m != nil && m.w == 64 && img_at(&m.levels[0], -28, 0) > 0.99 && img_at(&m.levels[0], 20, -20) < 0.01, "black paints and white doesn't")
+	check(img_at(&m.levels[0], -40, 0) == 0 && img_at(&m.levels[0], 0, 1000) == 0, "there is nothing outside a tip")
+	_, blank := tip_png_make(L(8, 8, white, white), 8, 8, false, false)
+	check(!blank, "an all white picture is no tip")
+	cpng, _ := tip_png_make(L(64, 64, {200, 30, 30, 255}, {}), 64, 64, true, false)
+	ctip, _ := brush_img_add(.Tip_Color, cpng)
+	for id in brush_imgs do check(id > 0, "picture ids are positive numbers")
+	for n in BUILTIN_TIPS do check(brush_img_get(builtin_img_id(n)) != nil, fmt.tprintf("the built-in tip %s is there", n))
+	for n in BUILTIN_TEXTURES do check(brush_img_get(builtin_img_id(n)) != nil, fmt.tprintf("the built-in texture %s is there", n))
+
+	// painting with it
+	b := &brushes[.Brush]
+	b^ = brush_default(.Brush)
+	b.tip, b.tip_id, b.size, b.hardness, b.spacing, b.pressure = .Image, tip, 40, 100, 100, .Off
+	d := fresh(200, 100, white)
+	stroke_begin(.Brush, {50, 50}, ink)
+	stroke_end()
+	check(px(d, 0, 33, 40) == ink && px(d, 0, 60, 66) == ink && px(d, 0, 60, 40) == white, "a dab is the tip's picture")
+	mirror0, count0, angle0, cx0 := mirror_on, mirror_count, mirror_angle, mirror_cx
+	d = fresh(200, 100, white)
+	mirror_on, mirror_count, mirror_angle, mirror_cx = true, 1, 0, 0.5
+	stroke_begin(.Brush, {50, 50}, ink)
+	stroke_end()
+	mirror_on, mirror_count, mirror_angle, mirror_cx = mirror0, count0, angle0, cx0
+	same_h, same_v := true, true // whichever way that mirror runs
+	for y in 0 ..< 100 do for x in 0 ..< 200 {
+		c := int(px(d, 0, x, y).r)
+		if abs(c - int(px(d, 0, 199 - x, y).r)) > 40 do same_h = false
+		if abs(c - int(px(d, 0, x, 99 - y).r)) > 40 do same_v = false
+	}
+	check(same_h || same_v, "a mirrored dab is the mirror image of its picture")
+	d = fresh(200, 100, white)
+	b.tip_id, b.tip_color = ctip, true
+	stroke_begin(.Brush, {50, 50}, ink)
+	stroke_end()
+	check(px(d, 0, 33, 40) == Color{200, 30, 30, 255} && px(d, 0, 60, 40) == white, "a color tip stamps its own colors")
+	b.tip_id = 12345
+	stroke_begin(.Brush, {150, 50}, ink)
+	stroke_end()
+	check(px(d, 0, 150, 50) == ink, "a brush whose picture is gone paints with a round tip")
+
+	// a texture: half high points, half hollows, 32 px each
+	stripes := make([]Color, 64 * 64, context.temp_allocator)
+	for &c, i in stripes do c = i % 64 < 32 ? white : BLACK
+	tpng, _ := texture_png_make(stripes, 64, 64, false, false)
+	tex, _ := brush_img_add(.Texture, tpng)
+	b^ = brush_default(.Brush)
+	b.size, b.hardness, b.grain, b.tex_id, b.tex_cut, b.pressure = 30, 100, 100, tex, true, .Off
+	d = fresh(256, 100, white)
+	paint_line(.Brush, ink, {10, 50}, {240, 50})
+	check(px(d, 0, 80, 50) == ink && px(d, 0, 48, 50) == white && px(d, 0, 112, 50) == white, "a texture's hollows stay bare")
+	b.tex_scale = 50
+	d = fresh(256, 100, white)
+	paint_line(.Brush, ink, {10, 50}, {240, 50})
+	check(px(d, 0, 72, 50) == ink && px(d, 0, 88, 50) == white && px(d, 0, 104, 50) == ink, "a texture's size can be changed")
+	ramp := make([]Color, 64 * 64, context.temp_allocator)
+	for &c, i in ramp do c = {u8(i % 64 * 4), u8(i % 64 * 4), u8(i % 64 * 4), 255}
+	check(!texture_repeats(ramp, 64, 64) && texture_repeats(L(64, 64, white, white), 64, 64), "a picture with a seam is told from one that repeats")
+	spng, _ := texture_png_make(ramp, 64, 64, false, true)
+	spix, sw, sh, sok := stb_decode(spng)
+	check(sok && texture_repeats(spix, sw, sh), "Seamless takes the seam away")
+	delete(spix)
+
+	// settings as a list of numbers, also one from before texture brushes
+	b.angle_jitter, b.tip_id, b.tip, b.tip_color, b.blend_type, b.mixing, b.reach = 33, tip, .Image, true, .Dry, .Paint, 77
+	v := brush_to_ints(b^)
+	check(brush_from_ints(brush_default(.Brush), v[:]) == b^, "texture settings are saved and read back")
+	old := brush_from_ints(brush_default(.Brush), v[:30])
+	check(old.tex_scale == 100 && old.tip_id == 0 && old.reach == 40, "brush lists saved before texture brushes read as before")
+
+	// a brush file, there and back
+	l := Lib_Brush{name = "Test Brush", author = "Zoë \"Z\" O'Neil", license = "CC0", notes = "a\\b", tool = .Brush, b = b^}
+	l.b.tex_id = tex
+	file := brush_file_make({l})
+	list, msg := brush_file_read(file)
+	check(len(list) == 1 && msg == "", fmt.tprintf("a brush file reads back (%s)", msg))
+	if len(list) == 1 {
+		r := list[0]
+		want := l.b
+		// (the picture was saved as a plain tip, and is asked for as a color one)
+		check(r.name == l.name && r.author == l.author && r.license == l.license && r.notes == l.notes && r.tool == .Brush, "with its name, author, license and notes")
+		want.tip_id = r.b.tip_id
+		check(r.b == want && brush_img_get(r.b.tip_id) != nil && r.b.tex_id == tex, "with its settings and pictures")
+	}
+	lib_brushes_free(&list)
+	pencil: Brush
+	cur: Name
+	brush_from_preset(.Brush, "Pencil", &pencil, &cur)
+	two := brush_file_make({{name = "A", tool = .Brush, b = pencil}, {name = "B", tool = .Blender, b = brush_default(.Blender)}})
+	list, msg = brush_file_read(two)
+	check(len(list) == 2 && list[0].b == pencil && list[1].tool == .Blender && list[1].b == brush_default(.Blender), "one file can hold several brushes")
+	lib_brushes_free(&list)
+
+	// files made by hand, and broken ones
+	read_json :: proc(text: string, extra: ..Zip_File) -> (Lib_Brush, bool, string) {
+		files := make([dynamic]Zip_File, context.temp_allocator)
+		append(&files, Zip_File{"brush.json", transmute([]u8)text})
+		append(&files, ..extra)
+		list, msg := brush_file_read(zip_make(files[:]))
+		if len(list) == 0 do return {}, false, msg
+		return list[0], true, msg
+	}
+	r, rok, rmsg := read_json(`{"format":"pangolin-brush","name":"a/b|c","tool":"smudge","what":{"x":[1]},"settings":{"size":99999,"opacity":-5,"flow":"no","hardness":33.6,"new_thing":1}}`)
+	check(rok && r.name == "abc" && r.tool == .Smudge && r.b.size == BRUSH_MAX && r.b.opacity == 1 && r.b.flow == brush_default(.Smudge).flow && r.b.hardness == 34, fmt.tprintf("a brush file made by hand: unknown settings are ignored, wrong ones kept in range (%s)", rmsg))
+	r, rok, rmsg = read_json(`{"format":"pangolin-brush","name":"P","tip":{"image":"tip.png"}}`, Zip_File{"tip.png", png})
+	check(rok && r.b.tip == .Image && r.b.tip_id == tip && r.tool == .Brush, "a name and a tip are enough")
+	_, rok, rmsg = read_json(`{"format":"pangolin-brush","tip":{"image":"tip.png"}}`)
+	check(!rok && rmsg != "", "a missing picture is reported")
+	_, rok, rmsg = read_json(`{"format":"pangolin-brush","version":2}`)
+	check(!rok && strings.contains(rmsg, "newer"), "a file from a newer version is refused, saying so")
+	_, rok, _ = read_json(`{"format":"something else"}`)
+	check(!rok, "another kind of file is refused")
+	_, rok, _ = read_json(`{"format":`)
+	check(!rok, "broken settings are refused")
+	hurt := slice.clone(file, context.temp_allocator)
+	seed: u64 = 77
+	for i in 0 ..< 400 {
+		// cut short, or with bytes changed: refused or read, never a crash
+		copy(hurt, file)
+		n := len(hurt)
+		if i % 2 == 0 {
+			n = int(rand_f(&seed) * f32(n))
+		} else {
+			for _ in 0 ..< 3 do hurt[int(rand_f(&seed) * f32(n - 1))] = u8(rand_f(&seed) * 255)
+		}
+		bad, _ := brush_file_read(hurt[:n])
+		for x in bad do if x.b.tip == .Image do brush_img_get(x.b.tip_id)
+		lib_brushes_free(&bad)
+	}
+
+	// GIMP brushes
+	gbr := make([dynamic]u8, context.temp_allocator)
+	for x in ([?]u8{29, 2, 4, 2, 1}) do append(&gbr, 0, 0, 0, x)
+	append(&gbr, "GIMP")
+	append(&gbr, 0, 0, 0, 12, 0)
+	append(&gbr, 0, 50, 100, 255, 1, 2, 3, 4)
+	gp, gw, gh, gs, gok := gbr_decode(gbr[:])
+	check(gok && gw == 4 && gh == 2 && gs == 12 && gp[3].a == 255 && gp[4].a == 1, "a GIMP brush is read")
+	delete(gp)
+	_, _, _, _, gok = gbr_decode(gbr[:len(gbr) - 1])
+	check(!gok, "a GIMP brush cut short is refused")
+
+	// the library
+	name, saved := brush_lib_save(l)
+	check(saved && name == "Test Brush" && len(lib_brushes) == 1 && lib_brush_find(.Brush, name) == 0, "a brush is saved to the library")
+	eb: Brush
+	check(brush_from_preset(.Brush, name, &eb, &cur) && eb.size == l.b.size && eb.tip == .Image, "library brushes are presets of their tool")
+	tb := l
+	tb.b.size = 71
+	name, saved = brush_lib_save(tb)
+	check(saved && name == "Test Brush 2" && len(lib_brushes) == 2, "a second brush of the same name gets a number")
+	tb.name = "Pencil"
+	name, _ = brush_lib_save(tb)
+	check(name == "Pencil 2", "a library brush can't take a built-in one's name")
+	added, had, _, first, _ := brush_import_data(brush_file_make({l}))
+	check(added == 0 && had == 1 && first == "Test Brush" && len(lib_brushes) == 3, "importing a brush twice adds it once")
+	os.make_directory_all(brush_lib_dir())
+	write_file(fmt.tprintf("%spair.pbrush", brush_lib_dir()), two)
+	brush_lib_refresh()
+	check(len(lib_brushes) == 5, "a file with several brushes can be put in the folder")
+	check(brush_lib_delete(lib_brush_find(.Brush, "A")) && lib_brush_find(.Brush, "A") < 0 && lib_brush_find(.Blender, "B") >= 0, "deleting one of them keeps the others")
+	// edited: the same file, under a new name
+	i := lib_brush_find(.Brush, "Test Brush 2")
+	path := strings.clone(lib_brushes[i].path, context.temp_allocator)
+	eb = brush_default(.Brush)
+	eb.size = 5
+	name, saved = brush_lib_save({name = "Renamed", tool = .Brush, b = eb}, path)
+	check(saved && name == "Renamed" && lib_brush_find(.Brush, "Test Brush 2") < 0 && !os.exists(path) && len(lib_brushes) == 4, "an edited brush replaces its file")
+	path = strings.clone(lib_brushes[lib_brush_find(.Brush, "Renamed")].path, context.temp_allocator)
+	eb.size = 6
+	name, saved = brush_lib_save({name = "Renamed", tool = .Brush, b = eb}, path)
+	check(saved && name == "Renamed" && lib_brushes[lib_brush_find(.Brush, "Renamed")].b.size == 6, "and keeps its name when that stays the same")
+
+	// a picture still in use outlives its brush file
+	for x in 0 ..< len(lib_brushes) do if lib_brushes[x].b.tex_id == tex {
+		brush_lib_delete(x)
+		break
+	}
+	for lib_brush_find(.Brush, "Pencil 2") >= 0 do brush_lib_delete(lib_brush_find(.Brush, "Pencil 2"))
+	brushes[.Brush] = brush_default(.Brush)
+	brushes[.Brush].tex_id = tex
+	brush_pictures_keep()
+	delete_key(&brush_imgs, tex)
+	brush_lib_refresh()
+	check(brush_img_get(tex) != nil, "a picture in use is kept when its brush is deleted")
+
+	// favorites
+	fav_clear()
+	defer fav_clear()
+	brush_from_preset(.Brush, "Sponge", &brushes[.Brush], &brush_preset[.Brush])
+	cur_tool = .Brush
+	fav_add_current()
+	fav_add_current()
+	check(len(favorites) == 1 && len(favorites[0].vals) == 0 && fav_find_brush(.Brush, "Sponge") == 0, "a preset is a favorite once, by its name")
+	brushes[.Brush].size = 123
+	fav_add_current()
+	fav_add_current()
+	check(len(favorites) == 3 && len(favorites[1].vals) == BRUSH_INTS && fav_label(&favorites[1]) != fav_label(&favorites[2]), "a changed brush is kept with its settings, under a name of its own")
+	fav_add(.Tool, .Eraser, "")
+	fav_add(.Effect, {}, FX_DEFS[Fx.Gaussian_Blur].name)
+	fav_add(.Macro, {}, "No such macro")
+	sb := strings.builder_make(context.temp_allocator)
+	fav_prefs_write(&sb)
+	n := len(favorites)
+	fav_clear()
+	lines := strings.to_string(sb)
+	for line in strings.split_lines_iterator(&lines) {
+		k, _, val := strings.partition(line, "=")
+		fav_prefs_read(k, val)
+	}
+	for bad in ([?]string{"", "x", "9|0|a||", "0|999|a||", "0|7|a||", "0|0|||", "0|0|a|b|c|d|e"}) do fav_prefs_read("favorite", bad)
+	check(len(favorites) == n && fav_label(&favorites[3]) == "Eraser" && fav_ok(&favorites[4]) && !fav_ok(&favorites[5]), "favorites are saved and read back, and broken lines ignored")
+	brushes[.Brush] = brush_default(.Brush)
+	fav_run(1)
+	check(brushes[.Brush].size == 123 && name_str(&brush_preset[.Brush]) == "Sponge", "a favorite brings back its settings")
+	fav_run(3)
+	check(cur_tool == .Eraser, "a favorite tool is picked")
+	fav_rename_brush(.Brush, "Sponge", "Renamed")
+	check(fav_find_brush(.Brush, "Renamed") == 0 && fav_ok(&favorites[0]), "favorites follow a renamed brush")
+}
+
+// The Blend tool.
+@(private = "file")
+selftest_blend :: proc() {
+	blue, yellow, red := Color{40, 90, 190, 255}, Color{240, 200, 50, 255}, Color{200, 40, 40, 255}
+	brushes0 := brushes
+	defer brushes = brushes0
+	b := &brushes[.Blender]
+
+	// the mixing spaces give back the colors they are given
+	worst: [Blend_Mixing]int
+	bl_tables_init()
+	for m in Blend_Mixing do for r := 0; r < 256; r += 15 do for g := 0; g < 256; g += 15 do for bb := 0; bb < 256; bb += 15 {
+		c := Color{u8(r), u8(g), u8(bb), 255}
+		rgb, _ := bl_to_rgb(bl_from_color(c, m), m)
+		for ch in 0 ..< 3 do worst[m] = max(worst[m], abs(int(rgb[ch] + 0.5) - int(c[ch])))
+	}
+	for w, m in worst do check(w == 0, fmt.tprintf("%v mixing gives back a color unchanged (off by up to %d)", m, w))
+
+	halves :: proc(a, c: Color) -> ^Doc { // a on the left, c on the right, from x 100
+		d := fresh(200, 100, a)
+		for y in 0 ..< 100 do for x in 100 ..< 200 do tiles_set(&d.layers[0].pix, x, y, c, {})
+		return d
+	}
+	for type in Blend_Type do for mix in Blend_Mixing {
+		b^ = brush_default(.Blender)
+		b.blend_type, b.mixing, b.size, b.strength = type, mix, 40, 80
+		d := halves(blue, yellow)
+		paint_line(.Blender, {}, {60, 50}, {140, 50})
+		check(px(d, 0, 30, 50) == blue && px(d, 0, 100, 10) == yellow && px(d, 0, 99, 90) == blue, fmt.tprintf("%v, %v: blending stays under the brush", type, mix))
+		check(px(d, 0, 60, 50) == blue && (type == .Smear || px(d, 0, 145, 50) == yellow), fmt.tprintf("%v, %v: an even color stays exactly the same", type, mix))
+		n := 0
+		for x in 80 ..< 120 do if c := px(d, 0, x, 50); c != blue && c != yellow do n += 1
+		if type == .Dry {
+			moved := 0
+			for x in 80 ..< 100 do for y in 45 ..< 55 do if px(d, 0, x, y) == yellow do moved += 1
+			check(n == 0 && moved > 5, fmt.tprintf("Dry moves grains without mixing them (%d mixed, %d moved)", n, moved))
+		} else {
+			check(n > 8, fmt.tprintf("%v, %v: the colors meet gradually (%d in between)", type, mix, n))
+		}
+	}
+	mid :: proc(d: ^Doc) -> Color {return px(d, 0, 99, 50)}
+	b^ = brush_default(.Blender)
+	b.size, b.mixing = 40, .Paint
+	d := halves(blue, yellow)
+	paint_line(.Blender, {}, {100, 20}, {100, 80})
+	c := mid(d)
+	check(c.g > c.r + 20 && c.g > c.b + 20, fmt.tprintf("mixed like paint, blue and yellow make green (got %v)", c))
+	b.mixing = .Smooth
+	d = halves(blue, yellow)
+	paint_line(.Blender, {}, {100, 20}, {100, 80})
+	c = mid(d)
+	check(int(luma(c)) > int(luma(blue)) + 15 && int(luma(c)) < int(luma(yellow)) - 15, fmt.tprintf("mixed smoothly, the middle is between the two in lightness (got %v)", c))
+
+	// Color Only keeps light and dark; Soft Edges leaves faint detail alone
+	b.blend_type, b.strength = .Tint, 100
+	d = halves(blue, red)
+	paint_line(.Blender, {}, {100, 20}, {100, 80})
+	c = px(d, 0, 95, 50)
+	check(c != blue && abs(int(luma(c)) - int(luma(blue))) < 22, fmt.tprintf("Color Only keeps lightness (got %v)", c))
+	b.blend_type, b.reach = .Edges, 30
+	d = halves(blue, yellow)
+	for y in 0 ..< 100 do for x in 0 ..< 100 do if (x + y) % 2 == 0 do tiles_set(&d.layers[0].pix, x, y, {44, 95, 196, 255}, {})
+	paint_line(.Blender, {}, {30, 50}, {170, 50})
+	check(px(d, 0, 50, 50) == Color{44, 95, 196, 255} && px(d, 0, 51, 50) == blue && mid(d) != blue, "Soft Edges softens an edge and leaves faint detail")
+
+	// Smear drags along
+	b^ = brush_default(.Blender)
+	b.blend_type, b.size, b.strength, b.reach = .Smear, 30, 90, 0
+	d = halves(red, blue)
+	paint_line(.Blender, {}, {60, 50}, {150, 50})
+	check(px(d, 0, 118, 50).r > 90, fmt.tprintf("Smear drags red into blue (got %v)", px(d, 0, 118, 50)))
+
+	// next to clear pixels: thinner, not darker
+	b^ = brush_default(.Blender)
+	b.size = 40
+	d = halves(red, {})
+	paint_line(.Blender, {}, {100, 20}, {100, 80})
+	c = px(d, 0, 102, 50)
+	check(c.a > 40 && c.a < 220 && abs(int(c.r) - 200) < 8 && c.g < 52, fmt.tprintf("blending into clear pixels keeps the color (got %v)", c))
+	d = halves(red, {})
+	d.layers[0].lock_alpha = true
+	paint_line(.Blender, {}, {100, 20}, {100, 80})
+	check(px(d, 0, 102, 50).a == 0 && px(d, 0, 98, 50).a == 255, "Blend keeps locked transparency")
+
+	// the selection, opacity and undo
+	d = halves(blue, yellow)
+	doc_sel_set(d, sel_rect(d.w, d.h, {0, 0}, {100, 100}))
+	paint_line(.Blender, {}, {100, 20}, {100, 80})
+	check(px(d, 0, 101, 50) == yellow && px(d, 0, 98, 50) != blue, "Blend stays in the selection")
+	history_undo(d)
+	check(px(d, 0, 98, 50) == blue, "a blended stroke is undone")
+	full, half: Color
+	for o in ([?]int{100, 50}) {
+		b.opacity = o
+		d = halves(blue, yellow)
+		paint_line(.Blender, {}, {100, 20}, {100, 80})
+		if o == 100 do full = mid(d)
+		else do half = mid(d)
+	}
+	b.opacity = 100
+	check(abs(int(half.r) - (int(blue.r) + int(full.r)) / 2) <= 3, fmt.tprintf("half the opacity changes the color half as much (%v, %v)", half, full))
+
+	// all layers: what is seen goes onto the empty layer above
+	d = halves(blue, yellow)
+	doc_add_layer(d)
+	b.clone_merged = true
+	paint_line(.Blender, {}, {100, 20}, {100, 80})
+	c = px(d, 1, 99, 50)
+	check(px(d, 0, 99, 50) == blue && c.a > 150 && c != blue && px(d, 1, 20, 50).a == 0, fmt.tprintf("All layers blends onto the layer above (got %v)", c))
+	b.clone_merged = false
+
+	// tiled mode: the canvas edges meet
+	seamless0 := seamless_mode
+	seamless_mode = true
+	d = halves(blue, yellow)
+	paint_line(.Blender, {}, {0, 20}, {0, 80})
+	check(px(d, 0, 0, 50) != blue && px(d, 0, 199, 50) != yellow, "in Tiled Mode it blends across the canvas edge")
+	seamless_mode = seamless0
+
+	// a mask
+	d = halves(blue, yellow)
+	doc_add_mask(d, false)
+	d.edit_mask = true
+	paint_line(.Blender, {}, {100, 20}, {100, 80})
+	check(px(d, 0, 99, 50) == blue, "on a mask, the layer's colors are left alone")
 }
 
 // Opens any supported file and exports it flattened (`--convert in out.png`), listing its layers;
@@ -2501,6 +2894,16 @@ bench :: proc() -> int {
 	run("Oil", .Oil, 80, 120)
 	run("Oil big", .Oil, 250, 120)
 	run("Smudge", .Smudge, 150, 120)
+	for type in Blend_Type {
+		brushes[.Blender] = brush_default(.Blender)
+		brushes[.Blender].blend_type = type
+		run(fmt.tprintf("Blend, %s", BLEND_TYPE_NAMES[type]), .Blender, 150, 120)
+	}
+	run("Blend big, Color Only", .Blender, 400, 120)
+	for name in ([?]string{"Sponge", "Dry Bristles", "Canvas Rub"}) {
+		brush_from_preset(.Brush, name, &brushes[.Brush], &brush_preset[.Brush])
+		run(name, .Brush, 100, 120)
+	}
 	run("Watercolor", .Watercolor, 80, 120)
 	run("Watercolor big", .Watercolor, 250, 120)
 	brushes[.Watercolor].dry_paint = 0

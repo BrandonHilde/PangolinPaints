@@ -82,7 +82,7 @@ panel_viewport :: proc(viewport: Rect) {
 // Menu bar
 // ---------------------------------------------------------------------------
 
-MENU_TITLES := [?]string{"File", "Edit", "Image", "Adjust", "Filter", "Layer", "Frame", "Select", "View", "Workspaces", "Macros", "Help"}
+MENU_TITLES := [?]string{"File", "Edit", "Image", "Adjust", "Filter", "Layer", "Frame", "Select", "Brushes", "View", "Workspaces", "Macros", "Help"}
 
 fx_item :: proc(fx: Fx) {
 	name := FX_DEFS[fx].name
@@ -248,6 +248,27 @@ menu_build :: proc(idx: int) {
 		item("Grow...", cmd = .Grow, enabled = d.sel != nil)
 		item("Shrink...", cmd = .Shrink, enabled = d.sel != nil)
 	case 8:
+		item("Favorites...", cmd = .Favorites)
+		item("Add Brush to Favorites", cmd = .Favorite_Add)
+		if len(favorites) > 0 {
+			popup_sep()
+			for &f, i in favorites {
+				if i >= FAV_MENU_MAX do break
+				item(fav_label(&f), cmd = Cmd(int(Cmd.Fav_First) + i), enabled = fav_ok(&f))
+			}
+		}
+		popup_sep()
+		item("Brush Library...", cmd = .Brush_Library)
+		item("Make a Brush...", cmd = .Brush_Maker)
+		item(d.sel != nil ? "Make Brush from Selection..." : "Make Brush from Canvas...", cmd = .Brush_From_Canvas)
+		item(d.sel != nil ? "Make Texture from Selection..." : "Make Texture from Canvas...", cmd = .Texture_From_Canvas)
+		item("Paint a New Tip", cmd = .Brush_Paint_Tip)
+		popup_sep()
+		item("Import Brushes...", cmd = .Brush_Import)
+		item("Export Brush...", cmd = .Brush_Export)
+		popup_sep()
+		item("Brush Settings...", cmd = .Brush_Settings)
+	case 9:
 		item("Zoom In", cmd = .Zoom_In)
 		item("Zoom Out", cmd = .Zoom_Out)
 		item("Fit to Window", cmd = .Zoom_Fit)
@@ -269,7 +290,7 @@ menu_build :: proc(idx: int) {
 		item("UI Scale...", cmd = .UI_Scale)
 		item("Timeline", cmd = .Toggle_Timeline, checked = bottom_mode == .Animation)
 		item("File Browser", cmd = .Toggle_Files, checked = bottom_mode == .Files)
-	case 9:
+	case 10:
 		ws_refresh()
 		for e, i in ws_entries {
 			if i == len(WS_BUILTIN_NAMES) do popup_sep()
@@ -279,7 +300,7 @@ menu_build :: proc(idx: int) {
 		item("Manage Workspaces...", cmd = .Ws_Manage)
 		item("Import Workspace...", cmd = .Ws_Import)
 		item("Export Workspace...", cmd = .Ws_Export)
-	case 10:
+	case 11:
 		// the macros you run: layer effects run on their layers instead (Layer > Layer Effects)
 		listed := false
 		for m, i in macro_lib {
@@ -293,7 +314,7 @@ menu_build :: proc(idx: int) {
 		item(macro_recording() ? "Stop Recording" : "Record Macro", cmd = .Macro_Record, checked = macro_recording())
 		item("Manage Macros...", cmd = .Macros)
 		item("Import Macro...", cmd = .Macro_Import)
-	case 11:
+	case 12:
 		item("Keyboard Shortcuts", cmd = .Help_Keys)
 		item("About", cmd = .About)
 	}
@@ -410,6 +431,7 @@ TOOL_ICONS := [Tool]Icon {
 	.Seamless       = .Seamless,
 	.Smart_Select   = .Smart_Select,
 	.Watercolor     = .Watercolor,
+	.Blender        = .Blender,
 }
 
 GROUP_RENAME_TIP :: "Choose the name shown at the top of this group."
@@ -704,10 +726,14 @@ options_brush :: proc(t: Tool) {
 	cv := brush_to_ints(b^)
 	ptip := Tip{"Brush preset", "A ready-made brush for this tool, or one you saved. Picking one replaces all this tool's settings. The ... menu saves your own."}
 	if t == .Eraser do ptip.desc = "A ready-made eraser, or one you saved. Picking one replaces all the eraser's settings. Match Last Brush makes the eraser the same as the brush you painted with last, tip, size and all, and keeps it that way when the brush changes. The ... menu saves your own."
-	if v, ok := preset_bar(brush_kind(t), brush_builtins(t), &brush_preset[t], cv[:], tip = ptip); ok {
+	was := brush_preset[t]
+	v, picked := preset_bar(brush_kind(t), brush_builtins(t), &brush_preset[t], cv[:], tip = ptip)
+	if picked {
 		b^ = brush_from_ints(brush_default(t), v.vals)
 		macro_record_brush_preset(t, name_str(&brush_preset[t]))
 	}
+	fav_follow_preset(t, was, picked)
+	if clicked, n := oui_icon_button("favorites", .Star, cmd_tip("Favorites", .Favorites)); clicked do favorites_open(oui_rect(n))
 	oslider("Size", 92, &b.size, 1, BRUSH_MAX, {"Brush size ([ and ])", HELP_SIZE}, "px", 2.5)
 	oslider("Opacity", 84, &b.opacity, 1, 100, {"Opacity (Shift+number keys)", HELP_OPACITY}, "%")
 	#partial switch t {
@@ -728,6 +754,13 @@ options_brush :: proc(t: Tool) {
 	case .Smudge:
 		oslider("Strength", 84, &b.strength, 0, 100, {"Strength", HELP_SMUDGE}, "%")
 		oslider("Hard", 70, &b.hardness, 0, 100, {"Hardness", HELP_HARDNESS}, "%")
+	case .Blender:
+		ocombo_enum("blend-type", 76, BLEND_TYPE_NAMES, &b.blend_type, {"Blend type", HELP_BLEND_TYPE})
+		oslider("Strength", 78, &b.strength, 0, 100, {"Strength", HELP_BLEND_STRENGTH}, "%")
+		oslider("Reach", 70, &b.reach, 0, 100, {"Reach", HELP_REACH}, "%")
+		if ui.w >= 1000 do oslider("Hard", 70, &b.hardness, 0, 100, {"Hardness", HELP_HARDNESS}, "%") // (else in Brush Settings)
+		if b.blend_type != .Tint && b.blend_type != .Dry do ocombo_enum("mixing", 74, BLEND_MIXING_NAMES, &b.mixing, {"Color mixing", HELP_MIXING})
+		ocheck("All layers", &b.clone_merged, {"Blend all layers", HELP_BLEND_ALL})
 	case .Blur:
 		oslider("Strength", 84, &b.strength, 0, 100, {"Strength", HELP_BLUR}, "%")
 		oui.element(uictx, "mode", "button-group")
@@ -1512,7 +1545,6 @@ panel_navigator :: proc(r: Rect) {
 // Brush preview (Brush Settings dialog): paints a sample stroke off-screen.
 // ---------------------------------------------------------------------------
 
-preview_doc: ^Doc
 preview_tex: Texture
 preview_brush: Brush
 preview_tool: Tool
@@ -1520,70 +1552,89 @@ preview_color: Color
 preview_blend: Blend
 
 brush_preview :: proc(r: Rect, t: Tool) {
+	brush_preview_of(r, t, brushes[t])
+}
+
+brush_preview_of :: proc(r: Rect, t: Tool, b: Brush) {
 	w, h := int(r.w), int(r.h)
-	b := brushes[t]
-	if preview_doc == nil || preview_doc.w != w || preview_doc.h != h || preview_brush != b || preview_tool != t || preview_color != fg || preview_blend != brush_blend {
+	if !tex_valid(preview_tex) || int(preview_tex.w) != w || int(preview_tex.h) != h || preview_brush != b || preview_tool != t || preview_color != fg || preview_blend != brush_blend {
 		preview_brush, preview_tool, preview_color, preview_blend = b, t, fg, brush_blend
-		if preview_doc != nil {
-			doc_destroy(preview_doc)
-		}
 		if tex_valid(preview_tex) && (int(preview_tex.w) != w || int(preview_tex.h) != h) {
 			tex_destroy(&preview_tex)
 		}
 		if !tex_valid(preview_tex) {
 			preview_tex = tex_create(w, h, .Point)
 		}
-		pd := doc_new_filled(w, h, "preview", Color{250, 248, 242, 255})
-		// a few vertical colour bands so blending tools have something to work on
-		if t == .Smudge || t == .Blur || t == .Oil || t == .Dodge || t == .Clone || t == .Eraser {
-			bands := [?]Color{{200, 60, 50, 255}, {240, 200, 60, 255}, {60, 110, 190, 255}, {40, 40, 40, 255}}
-			for y in 0 ..< h {
-				for x in 0 ..< w {
-					tiles_set(&pd.layers[0].pix, x, y, bands[(x * len(bands)) / w], {})
-				}
-			}
-		}
-		preview_doc = pd
-		// run a sample stroke with the real engine on the preview document
-		saved_doc := doc
-		saved_brush := brushes[t]
-		saved_stroke_mask, saved_mw, saved_mh := stroke_mask, stroke_mask_w, stroke_mask_h
-		saved_src, saved_src_set, saved_off, saved_realign := clone_src_pt, clone_src_set, clone_off_saved, clone_realign
-		stroke_mask, stroke_mask_w, stroke_mask_h = nil, 0, 0
-		doc = pd
-		pb := &brushes[t]
-		pb.size = min(pb.size, h * 2 / 3)
-		pb.smoothing = 0
-		if t == .Clone {
-			clone_src_pt = Vec2{f32(w) * 0.1, f32(h) * 0.5}
-			clone_src_set, clone_realign = true, true
-		}
-		col := t == .Dodge ? fg : fg
-		steps := 60
-		for i in 0 ..= steps {
-			u := f32(i) / f32(steps)
-			p := Vec2{f32(w) * (0.08 + 0.84 * u), f32(h) * (0.5 + 0.28 * math.sin(u * math.TAU))}
-			if t == .Clone {
-				p.x = f32(w) * (0.3 + 0.6 * u)
-			}
-			if i == 0 {
-				if !stroke_begin(t, p, col) do break
-			} else {
-				stroke_move(p)
-			}
-		}
-		stroke_end()
-		delete(stroke_mask)
-		stroke_mask, stroke_mask_w, stroke_mask_h = saved_stroke_mask, saved_mw, saved_mh
-		clone_src_pt, clone_src_set, clone_off_saved, clone_realign = saved_src, saved_src_set, saved_off, saved_realign
-		brushes[t] = saved_brush
-		doc = saved_doc
-		doc_refresh_comp(pd)
-		tex_update(preview_tex, pd.comp)
+		tex_update(preview_tex, brush_sample(t, b, w, h, fg))
 	}
 	draw_checker(r, 4)
 	draw_tex_at(preview_tex, r.x, r.y)
 	outline_rect(r, C_BORDER)
+}
+
+// A picture of a stroke with brush `b` of tool `t`, painted by the real engine on a small painting (temp memory).
+// A brush too large for it is shown smaller.
+brush_sample :: proc(t: Tool, b: Brush, w, h: int, col: Color) -> []Color {
+	pd := doc_new_filled(w, h, "preview", Color{250, 248, 242, 255})
+	defer doc_destroy(pd)
+	// a few vertical colour bands so blending tools have something to work on
+	if t == .Smudge || t == .Blender || t == .Blur || t == .Oil || t == .Dodge || t == .Clone || t == .Eraser {
+		bands := [?]Color{{200, 60, 50, 255}, {240, 200, 60, 255}, {60, 110, 190, 255}, {40, 40, 40, 255}}
+		for y in 0 ..< h {
+			for x in 0 ..< w {
+				tiles_set(&pd.layers[0].pix, x, y, bands[(x * len(bands)) / w], {})
+			}
+		}
+	}
+	// the user's painting, brush and switches, back in place afterwards
+	saved_doc, saved_brush := doc, brushes[t]
+	saved_stroke_mask, saved_mw, saved_mh := stroke_mask, stroke_mask_w, stroke_mask_h
+	saved_src, saved_src_set, saved_off, saved_realign := clone_src_pt, clone_src_set, clone_off_saved, clone_realign
+	saved_mirror, saved_seamless := mirror_on, seamless_mode
+	saved_recent := make([]Color, len(recent), context.temp_allocator)
+	copy(saved_recent, recent[:])
+	stroke_mask, stroke_mask_w, stroke_mask_h = nil, 0, 0
+	mirror_on, seamless_mode = false, false
+	doc = pd
+	pb := &brushes[t]
+	pb^ = b
+	if fit := h * 2 / 3; pb.size > fit {
+		// (its texture shrinks with it, so it looks the same)
+		if pb.tex_id != 0 do pb.tex_scale = clamp(pb.tex_scale * fit / pb.size, TEX_SCALE_MIN, TEX_SCALE_MAX)
+		pb.size = fit
+	}
+	pb.smoothing = 0
+	pb.pressure = .Off // a pen resting beside the tablet has no pressure to show
+	if t == .Clone {
+		clone_src_pt = Vec2{f32(w) * 0.1, f32(h) * 0.5}
+		clone_src_set, clone_realign = true, true
+	}
+	steps := 60
+	for i in 0 ..= steps {
+		u := f32(i) / f32(steps)
+		p := Vec2{f32(w) * (0.08 + 0.84 * u), f32(h) * (0.5 + 0.28 * math.sin(u * math.TAU))}
+		if t == .Clone {
+			p.x = f32(w) * (0.3 + 0.6 * u)
+		}
+		if i == 0 {
+			if !stroke_begin(t, p, col) do break
+		} else {
+			stroke_move(p)
+		}
+	}
+	stroke_end()
+	delete(stroke_mask)
+	stroke_mask, stroke_mask_w, stroke_mask_h = saved_stroke_mask, saved_mw, saved_mh
+	clone_src_pt, clone_src_set, clone_off_saved, clone_realign = saved_src, saved_src_set, saved_off, saved_realign
+	mirror_on, seamless_mode = saved_mirror, saved_seamless
+	clear(&recent)
+	append(&recent, ..saved_recent)
+	brushes[t] = saved_brush
+	doc = saved_doc
+	doc_refresh_comp(pd)
+	out := make([]Color, w * h, context.temp_allocator)
+	copy(out, pd.comp)
+	return out
 }
 
 // ---------------------------------------------------------------------------

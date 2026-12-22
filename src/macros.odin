@@ -57,6 +57,7 @@ macro_preview :: proc(r: Rect) {
 
 macro_renamed :: proc(old, new: string) {
 	tool_groups_rename_macro(old, new)
+	fav_rename(.Macro, {}, old, new)
 }
 
 // Values for a Text setting to pick from: "layers" lists the open painting's layer names, top first, each once.
@@ -110,7 +111,7 @@ Macro_Cmd :: struct {
 	name: string,
 }
 
-// Commands that are nodes as they are. The tools (Tool_Brush ..= Tool_Watercolor) are added to these.
+// Commands that are nodes as they are. The tools (Tool_Brush ..= Tool_Blender) are added to these.
 MACRO_CMDS := [?]Macro_Cmd {
 	{.Cut, "Edit", "Cut"},
 	{.Copy, "Edit", "Copy"},
@@ -202,6 +203,8 @@ MACRO_CMD_EXCLUDED := [?]Cmd {
 	.Grid_Settings, .Toggle_Mirror, .Toggle_Perspective, .Toggle_Navigator, .Toggle_Canvas_Mode, .Toggle_Seamless,
 	.Cycle_Canvas_Bg, .UI_Scale, .Toggle_Timeline, .Toggle_Files, .Help_Keys, .About, .Ws_Manage, .Ws_Import, .Ws_Export,
 	.Macro_Record, .Macros, .Macro_Import, .Macro_Editor, .Recent_Clear, .Layer_Effects, .Layer_Fx_Apply,
+	.Favorites, .Favorite_Add, .Brush_Library, .Brush_Maker, .Brush_From_Canvas, .Texture_From_Canvas, .Brush_Paint_Tip,
+	.Brush_Import, .Brush_Export,
 }
 
 FLIP_DIRS := [2]string{"horizontal", "vertical"}

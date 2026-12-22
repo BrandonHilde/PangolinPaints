@@ -131,6 +131,16 @@ Cmd :: enum {
 	Macro_Record,
 	Macros,
 	Macro_Import,
+	// brushes
+	Favorites,
+	Favorite_Add,
+	Brush_Library,
+	Brush_Maker,
+	Brush_From_Canvas,
+	Texture_From_Canvas,
+	Brush_Paint_Tip,
+	Brush_Import,
+	Brush_Export,
 	// misc
 	Swap_Colors,
 	Default_Colors,
@@ -174,6 +184,7 @@ Cmd :: enum {
 	Tool_Seamless,
 	Tool_Smart_Select, // after the switches, as in `Tool`
 	Tool_Watercolor,
+	Tool_Blender,
 	// adjustments and filters (must stay in the same order as `Fx`)
 	Fx_First,
 	Fx_Last = Fx_First + len(Fx) - 1,
@@ -186,6 +197,9 @@ Cmd :: enum {
 	// the macros in the Macros menu, in the order of `macro_lib`
 	Macro_First,
 	Macro_Last = Macro_First + MACRO_MENU_MAX - 1,
+	// the favorites in the Brushes menu, in the order of `favorites`
+	Fav_First,
+	Fav_Last = Fav_First + FAV_MENU_MAX - 1,
 }
 
 MACRO_MENU_MAX :: 40
@@ -216,6 +230,8 @@ SHORTCUTS := [?]Shortcut {
 	{.Fill_Fg, .BACKSPACE, false, false, true},
 	{.Fill_Bg, .BACKSPACE, true, false, false},
 	{.Brush_Settings, .F5, false, false, false},
+	{.Brush_Library, .F6, false, false, false},
+	{.Favorites, .F4, false, false, false}, // (not a letter: those can be tool groups' hotkeys, which come first)
 	{.Image_Size, .I, true, false, true},
 	{.Canvas_Size, .C, true, false, true},
 	{.Auto_Contrast, .L, true, true, false},
@@ -265,6 +281,7 @@ SHORTCUTS := [?]Shortcut {
 	{.Tool_Oil, .N, false, false, false},
 	{.Tool_Watercolor, .N, false, true, false},
 	{.Tool_Smudge, .R, false, false, false},
+	{.Tool_Blender, .B, false, true, false},
 	{.Tool_Blur, .R, false, true, false},
 	{.Tool_Eraser, .E, false, false, false},
 	{.Tool_Dodge, .O, false, false, false},
@@ -466,7 +483,7 @@ run_cmd :: proc(cmd: Cmd) {
 	} else if cmd >= .Opacity_10 && cmd <= .Opacity_100 {
 		macro_record("brush.Opacity", "opacity", fmt.tprint((int(cmd) - int(Cmd.Opacity_10) + 1) * 10))
 	}
-	if cmd >= .Tool_Brush && cmd <= .Tool_Watercolor {
+	if cmd >= .Tool_Brush && cmd <= .Tool_Blender {
 		select_tool_in_group(Tool(int(cmd) - int(Cmd.Tool_Brush)))
 		return
 	}
@@ -474,6 +491,7 @@ run_cmd :: proc(cmd: Cmd) {
 	#partial switch cmd {
 	case .Zoom_In, .Zoom_Out, .Zoom_Fit, .Zoom_1, .Zoom_2, .Toggle_Pixel_Grid, .Toggle_Thirds, .Toggle_Grid, .Toggle_Snap, .Grid_Settings, .Toggle_Mirror, .Toggle_Perspective, .Toggle_Navigator, .Toggle_Canvas_Mode, .Toggle_Seamless, .Cycle_Canvas_Bg, .UI_Scale, .Toggle_Timeline, .Toggle_Files, .Toggle_Onion, .Play, .Frame_Prev, .Frame_Next, .Frame_First, .Frame_Last, .Swap_Colors, .Default_Colors, .Brush_Smaller, .Brush_Bigger, .Help_Keys, .About, .Brush_Settings, .None:
 	case .Opacity_10 ..= .Opacity_100, .Macro_Record, .Macros, .Macro_Import, .Macro_Editor:
+	case .Favorites, .Favorite_Add, .Brush_Library, .Brush_Maker, .Brush_Import, .Brush_Export, .Fav_First ..= .Fav_Last:
 	case:
 		tools_commit_pending()
 	}
@@ -497,6 +515,10 @@ run_cmd :: proc(cmd: Cmd) {
 		if i := int(cmd) - int(Cmd.Macro_First); i < len(macro_lib) do macro_run_named(macro_lib[i].name)
 		return
 	}
+	if cmd >= .Fav_First && cmd <= .Fav_Last {
+		fav_run(int(cmd) - int(Cmd.Fav_First))
+		return
+	}
 	if cmd >= .Opacity_10 && cmd <= .Opacity_100 {
 		t := paint_tool(cur_tool) ? cur_tool : Tool.Brush
 		brushes[t].opacity = (int(cmd) - int(Cmd.Opacity_10) + 1) * 10
@@ -508,7 +530,7 @@ run_cmd :: proc(cmd: Cmd) {
 		return
 	}
 	switch cmd {
-	case .None, .Tool_Brush ..= .Tool_Watercolor, .Fx_First ..= .Fx_Last, .Ws_First ..= .Ws_Last, .Opacity_10 ..= .Opacity_100, .Macro_First ..= .Macro_Last, .Recent_First ..= .Recent_Last:
+	case .None, .Tool_Brush ..= .Tool_Blender, .Fx_First ..= .Fx_Last, .Ws_First ..= .Ws_Last, .Opacity_10 ..= .Opacity_100, .Macro_First ..= .Macro_Last, .Recent_First ..= .Recent_Last, .Fav_First ..= .Fav_Last:
 	case .New:
 		dialog_open(.New_Doc)
 	case .Open:
@@ -550,6 +572,27 @@ run_cmd :: proc(cmd: Cmd) {
 		dialog_open(.Macros)
 	case .Macro_Import:
 		macro_import()
+
+	case .Favorites:
+		favorites_open()
+	case .Favorite_Add:
+		fav_add_current()
+		prefs_save()
+	case .Brush_Library:
+		brush_library_open()
+	case .Brush_Maker:
+		brush_maker_new()
+	case .Brush_From_Canvas:
+		brush_maker_from_canvas(true)
+	case .Texture_From_Canvas:
+		brush_maker_from_canvas(false)
+	case .Brush_Paint_Tip:
+		brush_paint_tip()
+	case .Brush_Import:
+		brush_import()
+	case .Brush_Export:
+		l := brush_current(paint_tool(cur_tool) ? cur_tool : .Brush)
+		brush_export({l}, l.name)
 
 	case .Undo:
 		if !history_undo(d) {

@@ -17,7 +17,7 @@ import "core:strings"
 
 // Zip archive ---------------------------------------------------------------------
 
-@(private = "file")
+// (also reads brush files: brushlib.odin)
 Zip_Entry :: struct {
 	name:         string,
 	method:       int,
@@ -35,7 +35,6 @@ le32 :: proc(b: []u8, i: int) -> int {
 	return le16(b, i) | le16(b, i + 2) << 16
 }
 
-@(private = "file")
 zip_entries :: proc(data: []u8) -> (out: [dynamic]Zip_Entry, ok: bool) {
 	out = make([dynamic]Zip_Entry, context.temp_allocator)
 	// the end-of-central-directory record is in the last 64 KB
@@ -65,7 +64,6 @@ zip_entries :: proc(data: []u8) -> (out: [dynamic]Zip_Entry, ok: bool) {
 	return out, true
 }
 
-@(private = "file")
 zip_read :: proc(data: []u8, entries: []Zip_Entry, name: string) -> ([]u8, bool) {
 	for e in entries {
 		if e.name != name do continue

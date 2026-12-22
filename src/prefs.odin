@@ -53,6 +53,8 @@ prefs_save :: proc() {
 	api_prefs_write(&sb)
 	smart_prefs_write(&sb)
 	workspace_write(&sb)
+	fav_prefs_write(&sb)
+	brush_pictures_keep()
 	write_file(prefs_path(), transmute([]u8)strings.to_string(sb))
 }
 
@@ -74,7 +76,7 @@ prefs_load :: proc() {
 		}
 		key := strings.trim_space(line[:eq])
 		sval := strings.trim_space(line[eq + 1:])
-		if workspace_apply_line(key, sval) || files_prefs_read(key, sval) || api_prefs_read(key, sval) || smart_prefs_read(key, sval) {
+		if workspace_apply_line(key, sval) || fav_prefs_read(key, sval) || files_prefs_read(key, sval) || api_prefs_read(key, sval) || smart_prefs_read(key, sval) {
 			continue
 		}
 		val, vok := strconv.parse_int(sval)

@@ -32,6 +32,9 @@ Dialog_Kind :: enum {
 	Tags,
 	Smart_Select,
 	Palette_Save,
+	Favorites,
+	Brush_Library,
+	Brush_Maker,
 }
 
 Dialog :: struct {
@@ -60,7 +63,7 @@ dialog_open :: proc(k: Dialog_Kind) {
 		msg_text  = dialog.msg_text,
 	}
 	switch k {
-	case .None, .Message, .Shortcuts, .About, .Confirm, .Fx, .Brush_Settings, .Font, .Group_Rename, .UI_Scale, .Tags, .Layer_Fx, .Smart_Select, .Palette_Save:
+	case .None, .Message, .Shortcuts, .About, .Confirm, .Fx, .Brush_Settings, .Font, .Group_Rename, .UI_Scale, .Tags, .Layer_Fx, .Smart_Select, .Palette_Save, .Favorites, .Brush_Library, .Brush_Maker:
 	case .Macros:
 		macros_refresh()
 		dialog.b = -1 // fill in the name field
@@ -209,6 +212,12 @@ dialogs_run :: proc() {
 		dlg_macros()
 	case .Layer_Fx:
 		dlg_layer_fx()
+	case .Favorites:
+		dlg_favorites()
+	case .Brush_Library:
+		dlg_brush_library()
+	case .Brush_Maker:
+		dlg_brush_maker()
 	}
 }
 
@@ -503,17 +512,20 @@ dlg_export :: proc() {
 dlg_brush_settings :: proc() {
 	t := paint_tool(cur_tool) ? cur_tool : Tool.Brush
 	b := &brushes[t]
-	c := dialog_frame(fmt.tprintf("Brush Settings - %s", TOOL_NAMES[t]), 440, 322, false)
+	c := dialog_frame(fmt.tprintf("Brush Settings - %s", TOOL_NAMES[t]), 440, 362, false)
 	// the tool's presets, as in the options bar
 	kind := brush_kind(t)
 	cv := brush_to_ints(b^)
 	{
 		PRESET_TIP :: Tip{"Brush preset", "A ready-made brush for this tool, or one you saved. Picking one replaces all these settings. Save as Preset keeps them as one of your own."}
 		tip_text(c.x, c.y + 3, "Preset", C_TEXT, PRESET_TIP)
-		if v, ok := preset_row(Rect{c.x + 96, c.y, (c.w - 16) / 2 - 96 + 120, 14}, kind, brush_builtins(t), &brush_preset[t], cv[:], tip = PRESET_TIP); ok {
+		was := brush_preset[t]
+		v, picked := preset_row(Rect{c.x + 96, c.y, (c.w - 16) / 2 - 96 + 120, 14}, kind, brush_builtins(t), &brush_preset[t], cv[:], tip = PRESET_TIP)
+		if picked {
 			b^ = brush_from_ints(brush_default(t), v.vals)
 			macro_record_brush_preset(t, name_str(&brush_preset[t]))
 		}
+		fav_follow_preset(t, was, picked)
 	}
 	col_w := (c.w - 16) / 2
 	L := Rect{c.x, c.y + 22, col_w, c.h - 22}
@@ -525,7 +537,7 @@ dlg_brush_settings :: proc() {
 	y += 18
 	row_slider(L, y, "Flow", &b.flow, 1, 100, "%", HELP_FLOW)
 	y += 18
-	row_slider(L, y, "Hardness", &b.hardness, 0, 100, "%", HELP_HARDNESS)
+	row_slider(L, y, "Hardness", &b.hardness, 0, 100, "%", b.tip == .Image ? HELP_HARDNESS_IMAGE : HELP_HARDNESS)
 	y += 18
 	row_slider(L, y, "Spacing", &b.spacing, 1, 200, "%", HELP_SPACING)
 	y += 18
@@ -535,14 +547,21 @@ dlg_brush_settings :: proc() {
 	y += 18
 	row_slider(L, y, "Size jitter", &b.size_jitter, 0, 100, "%", HELP_SIZE_JITTER)
 	y += 18
-	row_slider(L, y, "Paper grain", &b.grain, 0, 100, "%", HELP_GRAIN)
+	row_slider(L, y, "Texture", &b.grain, 0, 100, "%", HELP_GRAIN)
+	y += 18
+	row_slider(L, y, "Texture size", &b.tex_scale, TEX_SCALE_MIN, TEX_SCALE_MAX, "%", HELP_TEX_SCALE, 2)
 	y += 18
 	row_slider(L, y, "Angle", &b.angle, 0, 359, " deg", HELP_ANGLE)
+	y += 18
+	row_slider(L, y, "Angle jitter", &b.angle_jitter, 0, 100, "%", HELP_ANGLE_JITTER)
 	y += 18
 	row_slider(L, y, "Roundness", &b.roundness, 5, 100, "%", HELP_ROUNDNESS)
 	y += 20
 	tip_text(L.x, y + 3, "Tip", C_TEXT, {"Brush tip", HELP_TIP})
-	combo_enum(Rect{L.x + 96, y, 90, 14}, TIP_NAMES, &b.tip, {"Brush tip", HELP_TIP})
+	if tip := b.tip; combo_enum(Rect{L.x + 96, y, 90, 14}, TIP_NAMES, &tip, {"Brush tip", HELP_TIP}) {
+		if tip == .Image && brush_img_get(b.tip_id) == nil do b.tip_id = builtin_img_id("Sponge") // (the Brush Maker takes others)
+		b.tip = tip
+	}
 	y += 18
 	checkbox(L.x, y, "Rotate with stroke direction", &b.follow, {"Rotate with stroke direction", HELP_FOLLOW})
 
@@ -587,6 +606,21 @@ dlg_brush_settings :: proc() {
 		y += 18
 		row_slider(R, y, "Bristles", &b.bristles, 0, 100, "%", HELP_BRISTLES)
 		y += 18
+	case .Blender:
+		tip_text(R.x, y + 3, "Blend type", C_TEXT, {"Blend type", HELP_BLEND_TYPE})
+		combo_enum(Rect{R.x + 96, y, R.w - 96, 14}, BLEND_TYPE_NAMES, &b.blend_type, {"Blend type", HELP_BLEND_TYPE})
+		y += 18
+		tip_text(R.x, y + 3, "Color mixing", C_TEXT, {"Color mixing", HELP_MIXING})
+		combo_enum(Rect{R.x + 96, y, R.w - 96, 14}, BLEND_MIXING_NAMES, &b.mixing, {"Color mixing", HELP_MIXING})
+		y += 18
+		row_slider(R, y, "Strength", &b.strength, 0, 100, "%", HELP_BLEND_STRENGTH)
+		y += 18
+		row_slider(R, y, "Reach", &b.reach, 0, 100, "%", HELP_REACH)
+		y += 18
+		row_slider(R, y, "Bristles", &b.bristles, 0, 100, "%", HELP_BRISTLES)
+		y += 18
+		checkbox(R.x, y, "Blend all layers", &b.clone_merged, {"Blend all layers", HELP_BLEND_ALL})
+		y += 16
 	case .Blur:
 		row_slider(R, y, "Strength", &b.strength, 0, 100, "%", HELP_BLUR)
 		y += 18
@@ -749,7 +783,7 @@ layer_props_record :: proc(l: ^Layer) {
 
 // A command's name as the menus and tooltips say it, for the shortcuts window.
 shortcut_name :: proc(c: Cmd) -> string {
-	if c >= .Tool_Brush && c <= .Tool_Watercolor do return TOOL_NAMES[Tool(int(c) - int(Cmd.Tool_Brush))]
+	if c >= .Tool_Brush && c <= .Tool_Blender do return TOOL_NAMES[Tool(int(c) - int(Cmd.Tool_Brush))]
 	if c >= .Fx_First && c <= .Fx_Last do return FX_DEFS[Fx(int(c) - int(Cmd.Fx_First))].name
 	if c >= .Opacity_10 && c <= .Opacity_100 do return fmt.tprintf("Opacity %d%%", (int(c) - int(Cmd.Opacity_10) + 1) * 10)
 	#partial switch c {
@@ -807,12 +841,14 @@ shortcut_name :: proc(c: Cmd) -> string {
 	case .Macro_Record:       return "Record Macro"
 	case .Macros:             return "Manage Macros"
 	case .Macro_Import:       return "Import Macro"
+	case .Favorites:          return "Favorites"
+	case .Brush_Library:      return "Brush Library"
 	}
 	return fmt.tprintf("%v", c)
 }
 
 dlg_shortcuts :: proc() {
-	c := dialog_frame("Keyboard Shortcuts", 660, 420)
+	c := dialog_frame("Keyboard Shortcuts", 660, 434)
 	cols :: 3
 	col_w := c.w / cols
 	per_col := (len(SHORTCUTS) + 8 + cols - 1) / cols

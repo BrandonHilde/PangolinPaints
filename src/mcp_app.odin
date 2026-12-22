@@ -21,6 +21,7 @@ mcp_app_instructions :: proc() -> string {
 // and macros are read; nothing of theirs is written.
 mcp_headless :: proc(open: []string) -> int {
 	brush_init()
+	brush_lib_refresh()
 	swatches_set_preset(.Oil_Paints)
 	set_fg(fg)
 	tool_groups_default()
@@ -207,7 +208,7 @@ mcp_app_undo :: proc(redo: bool) -> bool {
 MCP_STROKE_TOOLS := [?]struct {
 	key:  string,
 	tool: Tool,
-} {{"brush", .Brush}, {"oil", .Oil}, {"watercolor", .Watercolor}, {"smudge", .Smudge}, {"eraser", .Eraser}, {"blur", .Blur}, {"dodge", .Dodge}}
+} {{"brush", .Brush}, {"oil", .Oil}, {"watercolor", .Watercolor}, {"smudge", .Smudge}, {"blend", .Blender}, {"eraser", .Eraser}, {"blur", .Blur}, {"dodge", .Dodge}}
 
 // What stops painting on the active layer, or "".
 @(private = "file")
@@ -278,7 +279,7 @@ paint_strokes :: proc(args: json.Object, r: ^Mcp_Result) -> bool {
 				t, found = st.tool, true
 			}
 			if !found {
-				mcp_failf(r, "stroke %d: tool must be brush, oil, watercolor, smudge, eraser, blur or dodge", si + 1)
+				mcp_failf(r, "stroke %d: tool must be brush, oil, watercolor, smudge, blend, eraser, blur or dodge", si + 1)
 				return false
 			}
 		}
@@ -327,6 +328,9 @@ paint_strokes :: proc(args: json.Object, r: ^Mcp_Result) -> bool {
 		num(o, args, "edges", 0, 100, &b.edge)
 		num(o, args, "granulation", 0, 100, &b.granulation)
 		num(o, args, "dry_paint", 0, 100, &b.dry_paint)
+		num(o, args, "angle_jitter", 0, 100, &b.angle_jitter)
+		num(o, args, "texture_scale", TEX_SCALE_MIN, TEX_SCALE_MAX, &b.tex_scale)
+		num(o, args, "reach", 0, 100, &b.reach)
 		flag :: proc(o, top: json.Object, key: string, v: ^bool) {
 			if x, ok := get(o, top, key); ok do v^ = x.(json.Boolean) or_else v^
 		}
@@ -336,15 +340,39 @@ paint_strokes :: proc(args: json.Object, r: ^Mcp_Result) -> bool {
 			flag(o, args, "sharpen", &b.alt_mode)
 		case .Dodge:
 			flag(o, args, "burn", &b.alt_mode)
+		case .Blender:
+			flag(o, args, "all_layers", &b.clone_merged)
 		}
 		if tv, ok := get(o, args, "tip"); ok {
 			name, _ := tv.(json.String)
 			found := false
-			for n, k in TIP_NAMES do if strings.equal_fold(n, string(name)) {
+			for n, k in TIP_NAMES do if k != .Image && strings.equal_fold(n, string(name)) { // (a picture comes with its preset)
 				b.tip, found = k, true
 			}
 			if !found {
 				mcp_failf(r, "stroke %d: tip must be round, bristle, chalk or flat", si + 1)
+				return false
+			}
+		}
+		if tv, ok := get(o, args, "blend_type"); ok {
+			name, _ := tv.(json.String)
+			found := false
+			for n, k in BLEND_TYPE_KEYS do if strings.equal_fold(n, string(name)) {
+				b.blend_type, found = k, true
+			}
+			if !found {
+				mcp_failf(r, "stroke %d: blend_type must be merge, smear, edges, dry or tint", si + 1)
+				return false
+			}
+		}
+		if tv, ok := get(o, args, "mixing"); ok {
+			name, _ := tv.(json.String)
+			found := false
+			for n, k in MIXING_KEYS do if strings.equal_fold(n, string(name)) {
+				b.mixing, found = k, true
+			}
+			if !found {
+				mcp_failf(r, "stroke %d: mixing must be smooth, paint or plain", si + 1)
 				return false
 			}
 		}
@@ -659,14 +687,15 @@ STROKE_SCHEMA :: `{"type":"object","properties":{
  "points":{"type":"array","description":"[[x, y], ...] in canvas pixels. The stroke follows straight lines between them, corners included (see smooth); one point paints a dab.","items":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2}},
  "color":{"type":["string","array"]},"size":{"type":"number"},"opacity":{"type":"number"},"flow":{"type":"number"},"hardness":{"type":"number"},"strength":{"type":"number"},"tool":{"type":"string"},"preset":{"type":"string"},"taper":{"type":"boolean"},"taper_length":{"type":"number"},"smooth":{"type":"boolean"},
  "spacing":{"type":"number"},"scatter":{"type":"number"},"size_jitter":{"type":"number"},"grain":{"type":"number"},"angle":{"type":"number"},"roundness":{"type":"number"},"tip":{"type":"string"},"rotate":{"type":"boolean"},"blend":{"type":"string"},
- "load":{"type":"number"},"wet":{"type":"number"},"bristles":{"type":"number"},"water":{"type":"number"},"edges":{"type":"number"},"granulation":{"type":"number"},"dry_paint":{"type":"number"},"sharpen":{"type":"boolean"},"burn":{"type":"boolean"},"tones":{"type":"string"}},"required":["points"]}},
-"tool":{"type":"string","enum":["brush","oil","watercolor","smudge","eraser","blur","dodge"],"description":"Default brush."},
+ "load":{"type":"number"},"wet":{"type":"number"},"bristles":{"type":"number"},"water":{"type":"number"},"edges":{"type":"number"},"granulation":{"type":"number"},"dry_paint":{"type":"number"},"sharpen":{"type":"boolean"},"burn":{"type":"boolean"},"tones":{"type":"string"},
+ "blend_type":{"type":"string"},"mixing":{"type":"string"},"reach":{"type":"number"},"all_layers":{"type":"boolean"},"angle_jitter":{"type":"number"},"texture_scale":{"type":"number"}},"required":["points"]}},
+"tool":{"type":"string","enum":["brush","oil","watercolor","smudge","blend","eraser","blur","dodge"],"description":"Default brush."},
 "color":{"type":["string","array"],"description":"\"#rrggbb\", \"#rrggbbaa\", a CSS name or [r, g, b(, a)]. Default: the foreground color."},
 "size":{"type":"number","description":"Diameter in canvas pixels."},
 "opacity":{"type":"number","description":"1..100: how solid one stroke is at most."},
 "flow":{"type":"number","description":"1..100: how much each dab adds."},
 "hardness":{"type":"number","description":"0..100: soft to hard edge."},
-"strength":{"type":"number","description":"0..100, for smudge, blur and dodge."},
+"strength":{"type":"number","description":"0..100, for smudge, blend, blur and dodge."},
 "preset":{"type":"string","description":"Start from this brush preset of the tool (e.g. Pencil); size etc. still override it."},
 "taper":{"type":"boolean","description":"Thin the ends of each stroke, like a lifted pen."},
 "taper_length":{"type":"number","description":"1..100: how long the thin ends of a tapered stroke are."},
@@ -689,6 +718,12 @@ STROKE_SCHEMA :: `{"type":"object","properties":{
 "sharpen":{"type":"boolean","description":"Blur: sharpen instead."},
 "burn":{"type":"boolean","description":"Dodge: burn (darken) instead of dodge."},
 "tones":{"type":"string","enum":["shadows","midtones","highlights"],"description":"Dodge / burn: which tones change most."},
+"blend_type":{"type":"string","enum":["merge","smear","edges","dry","tint"],"description":"Blend tool: merge melts everything into its surroundings; smear drags along the stroke; edges softens only where different colors meet; dry breaks colors up like pastel, without blurring; tint merges hue only and keeps light and dark."},
+"mixing":{"type":"string","enum":["smooth","paint","plain"],"description":"Blend tool: smooth (perceptually even), paint (pigment: blue and yellow make green) or plain (simple average)."},
+"reach":{"type":"number","description":"Blend tool, 0..100: how far colors spread into each other, in percent of the brush's radius."},
+"all_layers":{"type":"boolean","description":"Blend tool: take the colors from all visible layers; the result goes on the active layer."},
+"angle_jitter":{"type":"number","description":"0..100: turn each dab at random by up to this percent of a full turn."},
+"texture_scale":{"type":"number","description":"10..800: size of the brush's texture, in percent."},
 "smooth":{"type":"boolean","description":"Round the stroke into a flowing curve near the points instead of following straight lines between them (default false). Good for organic strokes from few points; corners are cut."}},"required":["strokes"]}`
 
 mcp_app_tools :: proc(out: ^[dynamic]Mcp_Tool) {
@@ -696,7 +731,7 @@ mcp_app_tools :: proc(out: ^[dynamic]Mcp_Tool) {
 		{
 			name = "paint_strokes",
 			title = "Paint strokes",
-			help = "Paints brush strokes on the active layer, as one undo step: each stroke through a list of points. Uses the app's real brushes (brush, oil, watercolor, smudge, eraser, blur, dodge), each with all its settings, and respects the selection. Watercolor's dry_paint decides whether a stroke bleeds into the paint under it. Your own brush settings in the app aren't changed.",
+			help = "Paints brush strokes on the active layer, as one undo step: each stroke through a list of points. Uses the app's real brushes (brush, oil, watercolor, smudge, blend, eraser, blur, dodge), each with all its settings, and respects the selection. Watercolor's dry_paint decides whether a stroke bleeds into the paint under it. Your own brush settings in the app aren't changed.",
 			schema = STROKE_SCHEMA,
 			call = proc(args: json.Object, r: ^Mcp_Result) {mcp_edit(r, paint_strokes, args)},
 		},

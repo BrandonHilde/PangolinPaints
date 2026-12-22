@@ -71,6 +71,9 @@ Icon :: enum {
 	Play,
 	Node_Graph,
 	Watercolor,
+	Blender,
+	Star,
+	Star_On,
 }
 
 ICON_SVG := [Icon]string {
@@ -130,6 +133,9 @@ ICON_SVG := [Icon]string {
 	.Canvas_Mode = #load("../assets/icons/canvas_mode.svg", string),
 	.Node_Graph = #load("../assets/icons/node_graph.svg", string),
 	.Watercolor = #load("../assets/icons/watercolor.svg", string),
+	.Blender = #load("../assets/icons/blender.svg", string),
+	.Star = #load("../assets/icons/star.svg", string),
+	.Star_On = #load("../assets/icons/star_on.svg", string),
 	.Seamless = #load("../assets/icons/seamless.svg", string),
 	.Smart_Select = #load("../assets/icons/smart_select.svg", string),
 	.Perspective = #load("../assets/icons/perspective.svg", string),

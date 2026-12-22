@@ -5,7 +5,7 @@ for building it yourself, [DEVELOPING.md](DEVELOPING.md).
 
 ## Features
 - **Natural brushes**: size up to 1000 px, opacity, flow, hardness, spacing, smoothing (stabiliser), scatter,
-  size jitter, paper grain, angle and roundness; round, bristle, chalk and flat tips; airbrush build-up;
+  size jitter, angle jitter, paper grain, angle and roundness; round, bristle, chalk, flat and picture tips; airbrush build-up;
   simulated pressure (tapered ends or stroke speed) driving size and/or opacity; Shift+click for straight strokes.
   Presets: hard/soft round, airbrush, pencil, ink pen, marker, chalk, charcoal, watercolor wash, bristle,
   calligraphy, splatter.
@@ -21,6 +21,30 @@ for building it yourself, [DEVELOPING.md](DEVELOPING.md).
   water out like masking fluid. Settings: water, edge darkening, granulation, dry paint, plus the brush's size,
   opacity, flow, hardness, tip and paper grain. A blend mode other than Normal replaces the glaze. Presets: round
   wash, flat wash, wet-in-wet, dry brush, granulating, detail round, glaze.
+- **Texture brushes**: a brush can have a picture as its tip, and a picture as its texture, in every painting tool: paint
+  with a sponge, erase with chalk, blend through canvas. Built in: sponge, dry bristles, charcoal side, spatter, clouds,
+  leaves, grass, canvas rub, plaster scumble, wood grain, halftone and crosshatch for the Brush, oil on canvas and hog
+  bristle, a rough paper wash, a sponge eraser and a sponge blend.
+- **Make your own brushes** (Brushes > Make a Brush): take the tip or the texture from the selection, a picture file, the
+  clipboard or the built-in ones, invert it, keep its own colors (for leaves, stones or stickers), make it seamless, and
+  set the rest while a sample stroke shows the result. **Paint a New Tip** starts a white square to draw one in, and
+  **Make Brush from Canvas** (or from Selection) turns it into a brush. Your brushes join their tool's presets.
+- **Brush Library** (F6): every brush as a painted stroke, by tool, kind or name, with import, export, editing and
+  deleting. Brushes are shared as `.pbrush` files, one or several in a file, by exporting them or dropping them on the
+  window. It is an open format, a zip with the settings as text and the pictures as PNGs:
+  [how it works](https://github.com/BrandonHilde/PangolinPaints/blob/main/docs/BRUSH_FORMAT.md). GIMP brushes (`.gbr`)
+  and pictures can be imported as tips.
+- **Favorites** (F4, or the star beside the preset list): a small window at the pointer with the brushes, tools, macros and
+  effects you use most. Click one, or press its number. **Add Current Brush** keeps the brush in your hand, with its
+  settings if you changed them; **Add...** has the tools, macros and effects; every brush in the library has a star. Drag
+  favorites to order them, and right-click one to rename or remove it. The Brushes menu lists them too.
+- **Blend tool** (Shift+B): merges the colors on the canvas, in the way you choose. **Merge** melts everything under the
+  brush into its surroundings, **Smear** drags colors along and melts them as it goes, **Soft Edges** works only where
+  different colors meet and leaves texture and detail alone, **Dry** breaks colors into each other grain by grain like
+  pastel, and **Color Only** merges hues and keeps the light and dark. Colors mix **Smooth** (evenly, with no dark band
+  between them), **Like paint** (blue and yellow make green) or **Plain**. Reach sets how far colors spread into each
+  other, and Strength how much one stroke does. With All layers on, it blends what you see onto the active layer, so an
+  empty layer on top leaves the painting itself alone.
 - **Blending tools**: smudge (soft, hard, bristle), blur / sharpen, dodge / burn (shadows, midtones, highlights),
   clone stamp (Alt+click source, aligned, optionally sampling all layers), eraser presets. The eraser's
   **Match Last Brush** preset makes it the same as the brush you painted with last (Brush, Oil Paint or Watercolor): tip, size,
@@ -144,7 +168,8 @@ enabled in the Wacom driver's tablet properties.
 ## Shortcuts (F1 in the app shows the full list)
 | | |
 |-|-|
-| B / N / Shift+N / R / Shift+R / E | brush / oil paint / watercolor / smudge / blur / eraser |
+| B / N / Shift+N / Shift+B / R / Shift+R / E | brush / oil paint / watercolor / blend / smudge / blur / eraser |
+| F4 / F5 / F6 | favorites / brush settings / brush library |
 | O / S / G / Shift+G / I | dodge & burn / clone / bucket / gradient / eyedropper |
 | M, Shift+M / Q / W, Shift+W | marquee / ellipse marquee / lasso / magic wand, smart select |
 | V / Shift+T or Ctrl+T / C / H / Z | move / free transform / crop / hand / zoom |
@@ -233,7 +258,7 @@ Both ways offer the same tools:
 | `get_image`, `read_pixels` | See the painting (a PNG), or exact pixel colors |
 | `list_operations`, `run_operations` | Every macro node: selections (rectangles, ellipses, polygons), fills, adjustments and filters with their settings, layers (including moving one, or mirroring it around any line for reflections), masks, frames, image size, export, and the brushes (picking a tool, a tool's preset with Brush Preset, its size and opacity). A list of them runs as one undo step, and if one fails the painting is put back |
 | `list_macros`, `run_macro` | Your saved macros, by name, or a macro written out as `.pmacro` text |
-| `paint_strokes` | Brush strokes through points, with the real brushes (brush, oil, watercolor, smudge, eraser, blur, dodge), their presets and every setting. Watercolor's `dry_paint` sets whether a stroke bleeds into the paint under it |
+| `paint_strokes` | Brush strokes through points, with the real brushes (brush, oil, watercolor, smudge, blend, eraser, blur, dodge), their presets, your own brushes included, and every setting. Watercolor's `dry_paint` sets whether a stroke bleeds into the paint under it; blend's `blend_type` and `mixing` set how colors merge |
 | `fill_polygon`, `bucket_fill`, `gradient` | Flat shapes from their corners, the paint bucket, and gradients. Each says how many pixels it changed and where, and warns when a fill covered most of the canvas |
 | `add_text`, `list_fonts` | Text layers that stay editable |
 | `new_document`, `open_document`, `save_document`, `export_image` | Files: `.ppnt` and the image formats |

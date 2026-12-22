@@ -11,6 +11,7 @@ PangolinPaints
 .xdp-*
 workspaces/
 macros/
+brushes/
 shots/
 *.dll
 src/shared_*.odin

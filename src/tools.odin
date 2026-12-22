@@ -191,7 +191,7 @@ begin_drag :: proc(btn: int, p: Vec2) {
 		p = wrap_pt(p)
 	}
 	switch t {
-	case .Brush, .Oil, .Watercolor, .Smudge, .Eraser, .Blur, .Dodge, .Clone:
+	case .Brush, .Oil, .Watercolor, .Smudge, .Blender, .Eraser, .Blur, .Dodge, .Clone:
 		if t == .Clone && ui.alt {
 			clone_src_pt = p
 			clone_src_set = true
@@ -318,7 +318,7 @@ update_drag :: proc(p: Vec2) {
 		drag.moved = true
 	}
 	switch drag.tool {
-	case .Brush, .Oil, .Watercolor, .Smudge, .Eraser, .Blur, .Dodge, .Clone:
+	case .Brush, .Oil, .Watercolor, .Smudge, .Blender, .Eraser, .Blur, .Dodge, .Clone:
 		stroke_move(p)
 	case .Gradient:
 		gradient_render(drag.start, p)
@@ -418,7 +418,7 @@ update_drag :: proc(p: Vec2) {
 end_drag :: proc() {
 	d := doc
 	switch drag.tool {
-	case .Brush, .Oil, .Watercolor, .Smudge, .Eraser, .Blur, .Dodge, .Clone:
+	case .Brush, .Oil, .Watercolor, .Smudge, .Blender, .Eraser, .Blur, .Dodge, .Clone:
 		stroke_end()
 		last_stroke_end = drag.cur
 		have_last_stroke = true
@@ -539,7 +539,7 @@ canvas_update :: proc(vp: Rect) {
 		case .Zoom:
 			ui_tool_cursor(.Zoom, .Icon, ZOOM_CURSOR_HOT)
 		case .Grid, .Mirror, .Perspective, .Seamless:
-		case .Brush, .Oil, .Watercolor, .Smudge, .Eraser, .Blur, .Dodge, .Clone, .Line:
+		case .Brush, .Oil, .Watercolor, .Smudge, .Blender, .Eraser, .Blur, .Dodge, .Clone, .Line:
 			// the brush outline is drawn instead (see render_cursor)
 			ui.cursor = .DEFAULT
 		case .Transform:

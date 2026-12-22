@@ -142,7 +142,7 @@ workspace_builtin :: proc(i: int) {
 		tool_groups_default()
 	case 1:
 		tool_groups_clear()
-		ws_group("Paint", .ONE, false, .Brush, .Oil, .Watercolor, .Smudge, .Blur, .Dodge)
+		ws_group("Paint", .ONE, false, .Brush, .Oil, .Watercolor, .Smudge, .Blender, .Blur, .Dodge)
 		ws_group("Fill and Pick", .TWO, false, .Picker, .Bucket, .Gradient, .Clone)
 		ws_group("Navigate", .THREE, false, .Hand, .Zoom, .Move, .Transform)
 		ws_group("Pen", .KEY_NULL, true, .Eraser, .Smudge)
@@ -150,7 +150,7 @@ workspace_builtin :: proc(i: int) {
 		tool_groups_clear()
 		ws_group("Select", .ONE, false, .Select_Rect, .Select_Ellipse, .Lasso, .Wand, .Smart_Select)
 		ws_group("Frame", .TWO, false, .Crop, .Move, .Transform)
-		ws_group("Retouch", .THREE, false, .Clone, .Blur, .Dodge, .Smudge, .Picker)
+		ws_group("Retouch", .THREE, false, .Clone, .Blur, .Dodge, .Smudge, .Blender, .Picker)
 		ws_group("Mark", .FOUR, false, .Brush, .Line, .Eraser, .Text)
 		ws_group("View", .FIVE, false, .Hand, .Zoom)
 	case 3:

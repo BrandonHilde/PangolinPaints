@@ -258,10 +258,30 @@ cmd_help :: proc(c: Cmd) -> string {
 		return "Make the current brush about an eighth larger."
 	case .Opacity_10 ..= .Opacity_100:
 		return "Set the opacity of the current brush tool. Shift plus a number key sets 10% to 90%, and Shift+0 sets 100%."
-	case .Tool_Brush ..= .Tool_Watercolor:
+	case .Tool_Brush ..= .Tool_Blender:
 		return TOOL_HELP[Tool(int(c) - int(Cmd.Tool_Brush))]
 	case .Fx_First ..= .Fx_Last:
 		return FX_DEFS[Fx(int(c) - int(Cmd.Fx_First))].help
+	case .Favorites:
+		return "Open your favorites at the pointer: the brushes, tools, macros and effects you use most. A click or a number key uses one."
+	case .Favorite_Add:
+		return "Add the brush in your hand to your favorites: its preset, or if you changed its settings, all of them as they are now."
+	case .Brush_Library:
+		return "See every brush as a painted stroke. Pick, search, star, edit, import and export them."
+	case .Brush_Maker:
+		return "Make a brush of your own: give it a picture as its tip, a texture, and its settings, then save it to the library."
+	case .Brush_From_Canvas:
+		return "Make a brush whose tip is the selected part of the painting, or all of it. Paint it in black on white, or on a clear layer."
+	case .Texture_From_Canvas:
+		return "Make a brush whose texture is the selected part of the painting, or all of it. Light parts catch the paint, dark parts are the hollows."
+	case .Brush_Paint_Tip:
+		return "Start a square white painting to draw a brush tip in. Make Brush from Canvas turns it into a brush."
+	case .Brush_Import:
+		return "Add brushes from a .pbrush file to the library, or start a new brush from a picture or a GIMP brush (.gbr)."
+	case .Brush_Export:
+		return "Save the brush in your hand, as it is set now, as a .pbrush file to share, pictures and all."
+	case .Fav_First ..= .Fav_Last:
+		return "Use this favorite. The Favorites window (F4) is where you add, order and remove them."
 	case .Macro_First ..= .Macro_Last:
 		return "Run this macro on the painting. One Undo takes it all back."
 	case .Ws_First ..= .Ws_Last:
@@ -276,6 +296,7 @@ TOOL_HELP := [Tool]string {
 	.Brush          = "Drag to paint with the foreground color, or right-drag for the background color. Shift-click draws a straight line from the end of the last stroke. Hold Alt to pick a color.",
 	.Oil            = "A wet brush: it carries paint, mixes with what is on the canvas and runs dry over distance. Right-drag loads it with the background color. Shift-click draws a straight line. Hold Alt to pick a color.",
 	.Smudge         = "Drag to pull the colors on the canvas along, like a finger through wet paint. Shift-click smudges in a straight line. Hold Alt to pick a color.",
+	.Blender        = "Drag to merge the colors on the canvas. The options bar picks how: melt them together, smear them along the stroke, soften only their edges, break them up dry like pastel, or merge only the hue. It can mix like paint, so blue and yellow make green. Shift-click works in a straight line. Hold Alt to pick a color.",
 	.Eraser         = "Drag to erase from the active layer, or on a mask, to hide. Shift-click erases in a straight line.",
 	.Blur           = "Drag to soften the pixels under the brush, or to sharpen them with the Sharpen button in the options bar. Shift-click works in a straight line. Hold Alt to pick a color.",
 	.Dodge          = "Drag to lighten what is under the brush, or to darken it with the Burn button in the options bar. The range setting picks which tones are affected. Hold Alt to pick a color.",
@@ -307,6 +328,7 @@ TOOL_HINT := [Tool]string {
 	.Brush          = "Drag to paint. Right-drag: background color. Alt: pick a color",
 	.Oil            = "Drag to paint with wet oil. Right-drag: background color. Alt: pick a color",
 	.Smudge         = "Drag to pull the colors along. Alt: pick a color",
+	.Blender        = "Drag to merge colors, in the way chosen in the options bar. Alt: pick a color",
 	.Eraser         = "Drag to erase. Shift-click: straight line from the last stroke",
 	.Blur           = "Drag to blur or sharpen, as chosen in the options bar",
 	.Dodge          = "Drag to lighten or darken, as chosen in the options bar",
@@ -379,10 +401,19 @@ HELP_SPACING :: "The distance between dabs, as a percent of the brush size. Low 
 HELP_SMOOTHING :: "A stabilizer: the stroke trails behind the pointer, which evens out shaky lines."
 HELP_SCATTER :: "Throw dabs off the line of the stroke at random, by up to this percent of the brush size."
 HELP_SIZE_JITTER :: "Vary the size of each dab at random, by up to this percent."
-HELP_GRAIN :: "How much a paper texture breaks up the paint."
+HELP_GRAIN :: "How much a texture breaks up the paint: the paper, or a picture of your own."
+HELP_TEX_SCALE :: "How large the texture is on the canvas. 100 shows its picture at its own size."
+HELP_TEX_CUT :: "On: only the high points of the texture catch paint, and the hollows stay bare however often you go over them. Off: the texture thins the paint, and fills in as you go over it."
+HELP_ANGLE_JITTER :: "Turn each dab at random, by up to this much of a full turn, so a picture doesn't repeat itself."
+HELP_HARDNESS_IMAGE :: "100 stamps the picture as it is; lower values fade it from the middle outward."
+HELP_BLEND_TYPE :: "How colors are merged. Merge melts everything under the brush into its surroundings. Smear drags colors along the stroke, melting them as it goes. Soft Edges only works where different colors meet, and leaves texture and detail alone. Dry breaks colors into each other grain by grain, like pastel, without blurring. Color Only merges the hues and keeps the light and dark."
+HELP_MIXING :: "What two colors make. Smooth mixes them evenly by eye, with no dark or gray band between them. Like paint mixes them as pigment: blue and yellow make green. Plain is the simple average that Smudge uses."
+HELP_BLEND_STRENGTH :: "How much one stroke merges. Low values take several strokes; for Smear, high values drag colors further."
+HELP_REACH :: "How far around it each spot looks for colors to merge with, as a percent of the brush. Low values blend only what touches; high values melt large areas together."
+HELP_BLEND_ALL :: "Merge what you see with all visible layers combined, and paint the result on the active layer. On an empty layer above, this blends a painting without changing it."
 HELP_ANGLE :: "The direction a brush that isn't round points in. Shift moves by 5 degrees."
 HELP_ROUNDNESS :: "Squash the tip: 100 is round, low values make a thin ellipse. Angle sets its direction."
-HELP_TIP :: "The shape of the dab: Round is soft or hard, Bristle streaky, Chalk grainy, and Flat is squared off for calligraphy and knives."
+HELP_TIP :: "The shape of the dab: Round is soft or hard, Bristle streaky, Chalk grainy, Flat is squared off for calligraphy and knives, and Image stamps a picture."
 HELP_FOLLOW :: "Turn the tip as the stroke changes direction, like a real flat brush."
 HELP_PRESSURE :: "What varies the stroke when there is no tablet pen. Taper thins its ends, Speed thins fast strokes. A pen's own pressure is used whenever a pen is in use, unless this is Off."
 HELP_TAPER :: "How long the thin ends of a tapered stroke are."
@@ -441,6 +472,7 @@ menu_title_tip :: proc(title: string) -> Tip {
 	case "Frame":      desc = "Add, copy, move and delete animation frames, step through them and play them."
 	case "Layer":      desc = "Add, copy, stack and merge layers, and work with text, vector layers and masks."
 	case "Select":     desc = "Select all or nothing, invert the selection, and feather, grow or shrink it."
+	case "Brushes":    desc = "Your favorites, the brush library, and making, importing and exporting brushes."
 	case "View":       desc = "Zoom, guides, the grid, mirror, perspective, canvas mode, tiled mode, the UI scale, the timeline and the file browser."
 	case "Workspaces": desc = "Switch between sets of tool groups, swatches and brush settings, and save your own."
 	case "Macros":     desc = "Run your macros, record a new one, and manage them."

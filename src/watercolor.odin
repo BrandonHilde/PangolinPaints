@@ -100,7 +100,7 @@ wc_begin :: proc(s: ^Stroke) {
 // One dab adds water and pigment to the stroke's coverage, as the Brush's coverage builds up.
 dab_watercolor :: proc(s: ^Stroke, e: ^Tip_Eval, box: Box, flow: f32) {
 	d := doc
-	textured := e.bristles > 0 || (e.tip == .Chalk && e.grain > 0)
+	textured := tip_textured(e)
 	for y in box.y0 ..< box.y1 {
 		row := stroke_mask[y * d.w:]
 		for x in box.x0 ..< box.x1 {
@@ -117,7 +117,7 @@ dab_watercolor :: proc(s: ^Stroke, e: ^Tip_Eval, box: Box, flow: f32) {
 // Tiled mode: the area of a dab before it is wrapped onto the canvas, so a stroke across an edge stays one
 // compact area instead of touching both sides.
 wc_dirty_dab :: proc(s: ^Stroke, dab: Dab) {
-	r := max(dab.r, 0.7) * 100 / f32(clamp(s.b.roundness, 5, 100)) + 2
+	r := max(dab.r, 0.7) * (s.tip_img != nil ? math.SQRT_TWO : 1) * 100 / f32(clamp(s.b.roundness, 5, 100)) + 2
 	s.wc_dirty = box_union(s.wc_dirty, Box{int(math.floor(dab.x - r)), int(math.floor(dab.y - r)), int(math.ceil(dab.x + r)) + 1, int(math.ceil(dab.y + r)) + 1})
 }
 

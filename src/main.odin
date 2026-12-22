@@ -262,6 +262,7 @@ main :: proc() {
 	pen_init()
 
 	brush_init()
+	brush_lib_refresh()
 	swatches_set_preset(.Oil_Paints)
 	set_fg(fg)
 	tool_groups_default()
@@ -291,6 +292,10 @@ main :: proc() {
 		#partial switch k {
 		case .Fx:
 			fx_open(.Hue_Saturation)
+		case .Brush_Maker:
+			brush_maker_new()
+		case .Favorites:
+			favorites_open(Rect{i32(win_w) / 2, 120, 1, 1})
 		case:
 			dialog_open(k)
 			dialog.confirm_doc = doc // the Confirm window needs a painting to ask about
@@ -368,7 +373,7 @@ main :: proc() {
 			// a dialog is working on the painting in front (an effect's preview, a question about it): it stays there
 			if dialog.kind != .None do break
 			// Shift while dropping places images as layers in the open painting
-			if ui.shift && lower_ext(p) != ".ppnt" && lower_ext(p) != ".gpl" {
+			if ui.shift && lower_ext(p) != ".ppnt" && lower_ext(p) != ".gpl" && lower_ext(p) != BRUSH_EXT {
 				place_image(p)
 			} else {
 				open_path(p)

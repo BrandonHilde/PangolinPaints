@@ -1,9 +1,9 @@
 #!/bin/sh
 # Installs Pangolin Paints for this user, apart from this development folder: builds it here, copies the program to
 # ~/.local/opt/pangolin/PangolinPaints, and adds it to the application list with its icon.
-# The installed copy keeps its own settings, workspaces and macros, next to the program, so it never shares them with
+# The installed copy keeps its own settings, brushes, workspaces and macros, next to the program, so it never shares them with
 # this folder's build. Run this again to update it (it can be running). ./install.sh --uninstall takes away the program,
-# its menu entry and its icons, and leaves its settings, workspaces and macros in that folder.
+# its menu entry and its icons, and leaves its settings, brushes, workspaces and macros in that folder.
 # ./install.sh --no-build installs without building, for a copy made for another account (see below).
 set -e
 cd "$(dirname "$0")"
@@ -27,7 +27,7 @@ if [ "$1" = "--uninstall" ]; then
 	rm -f "$dest/$APP" "$dest/libSDL3.so.0" "$apps/$APP.desktop"
 	for s in $SIZES; do rm -f "$icons/${s}x${s}/apps/$APP.png"; done
 	refresh
-	echo "Uninstalled $NAME. Its settings, workspaces and macros are still in $dest"
+	echo "Uninstalled $NAME. Its settings, brushes, workspaces and macros are still in $dest"
 	exit 0
 fi
 

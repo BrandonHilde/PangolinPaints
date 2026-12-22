@@ -13,6 +13,7 @@ Brush_Tip :: enum u8 {
 	Bristle, // streaky, follows the stroke direction
 	Chalk, // grain eats into the dab
 	Flat, // squared-off tip, for calligraphy and knives
+	Image, // a picture is the dab (brushimg.odin): a texture brush
 }
 
 TIP_NAMES := [Brush_Tip]string {
@@ -20,6 +21,7 @@ TIP_NAMES := [Brush_Tip]string {
 	.Bristle = "Bristle",
 	.Chalk   = "Chalk",
 	.Flat    = "Flat",
+	.Image   = "Image",
 }
 
 Pressure :: enum u8 {
@@ -68,6 +70,17 @@ Brush :: struct {
 	edge:        int, // 0..100 pigment gathering where the water dries
 	granulation: int, // 0..100 pigment settling into the paper
 	dry_paint:   int, // 0..100 how dry the paint already on the layer is to a stroke: 0 it bleeds into it all, 100 glazes over
+	// texture brushes: pictures by their id in brush_imgs, so the settings stay a list of numbers wherever they are kept
+	tip_id:      int, // the Image tip's picture
+	tip_color:   bool, // Brush tool: stamp the picture's own colors rather than the paint color
+	tex_id:      int, // the texture `grain` breaks the paint up with; 0: the plain paper
+	tex_scale:   int, // 10..800 % size of the texture
+	tex_cut:     bool, // only the texture's high points catch paint (the Chalk tip always does this)
+	angle_jitter: int, // 0..100 % of a full turn each dab is turned by at random
+	// blend tool (blender.odin); strength is how fast, reach how far
+	blend_type:  Blend_Type,
+	mixing:      Blend_Mixing,
+	reach:       int, // 0..100 % of the brush's radius colors spread into each other over
 }
 
 brush_default :: proc(t: Tool) -> Brush {
@@ -88,6 +101,8 @@ brush_default :: proc(t: Tool) -> Brush {
 		tone      = 1,
 		edge      = 60,
 		granulation = 30,
+		tex_scale = 100,
+		reach     = 40,
 	}
 	#partial switch t {
 	case .Oil:
@@ -128,6 +143,11 @@ brush_default :: proc(t: Tool) -> Brush {
 		b.grain = 25
 		b.wet = 45
 		b.dry_paint = 100
+	case .Blender:
+		b.size = 60
+		b.hardness = 20
+		b.spacing = 8
+		b.strength = 60
 	}
 	return b
 }
@@ -135,7 +155,7 @@ brush_default :: proc(t: Tool) -> Brush {
 // Brush <-> list of ints, for storing a group's brushes in the preferences / workspace files.
 // New fields go at the end; missing trailing values keep the base brush's.
 // Value 25 is a format version: lists without it predate pen pressure being on by default.
-BRUSH_INTS :: 30
+BRUSH_INTS :: 39
 BRUSH_INTS_VERSION :: 1
 BRUSH_INTS_V1 :: 26 // values in a list saved with the version
 
@@ -146,6 +166,8 @@ brush_to_ints :: proc(b: Brush) -> [BRUSH_INTS]int {
 		int(b.p_size), int(b.p_opacity), int(b.airbrush), b.load, b.wet, b.bristles, b.strength,
 		int(b.alt_mode), b.tone, int(b.clone_merged), BRUSH_INTS_VERSION,
 		b.edge, b.granulation, 0, b.dry_paint, // (28: a drying time, no longer used)
+		b.tip_id, int(b.tip_color), b.tex_id, b.tex_scale, int(b.tex_cut), b.angle_jitter,
+		int(b.blend_type), int(b.mixing), b.reach,
 	}
 }
 
@@ -183,6 +205,15 @@ brush_from_ints :: proc(base: Brush, v: []int) -> Brush {
 	b.edge = clamp(a[26], 0, 100)
 	b.granulation = clamp(a[27], 0, 100)
 	b.dry_paint = clamp(a[29], 0, 100)
+	b.tip_id = a[30]
+	b.tip_color = a[31] != 0
+	b.tex_id = a[32]
+	b.tex_scale = clamp(a[33], TEX_SCALE_MIN, TEX_SCALE_MAX)
+	b.tex_cut = a[34] != 0
+	b.angle_jitter = clamp(a[35], 0, 100)
+	b.blend_type = Blend_Type(clamp(a[36], 0, len(Blend_Type) - 1))
+	b.mixing = Blend_Mixing(clamp(a[37], 0, len(Blend_Mixing) - 1))
+	b.reach = clamp(a[38], 0, 100)
 	if len(v) < BRUSH_INTS_V1 && b.pressure == .Off {
 		// saved before pressure defaulted to on: "Off" was just the old default
 		b.pressure = .Pen
@@ -335,6 +366,8 @@ brush_presets_init :: proc() {
 		p.opacity, p.edge, p.wet, p.hardness, p.size, p.granulation = 35, 20, 35, 40, 100, 15
 		add("Glaze", .Watercolor, p)
 	}
+	blender_presets(add)
+	texture_presets(add)
 	// start every tool on its first preset
 	for t in Tool {
 		for pr in presets {
@@ -363,6 +396,10 @@ brush_builtins :: proc(t: Tool) -> []Preset_Builtin {
 		if p.tool != t do continue
 		v := brush_to_ints(p.b)
 		append(&out, Preset_Builtin{name = p.name, vals = slice.clone(v[:], context.temp_allocator)})
+	}
+	// the brushes in the library (brushlib.odin) are picked like the built-in ones
+	for &l in lib_brushes {
+		if l.tool == t do append(&out, Preset_Builtin{name = l.name, vals = l.ints[:]})
 	}
 	return out[:]
 }
@@ -400,7 +437,7 @@ brush_from_preset :: proc(t: Tool, name: string, b: ^Brush, cur: ^Name) -> bool 
 
 paint_tool :: proc(t: Tool) -> bool {
 	#partial switch t {
-	case .Brush, .Oil, .Watercolor, .Smudge, .Eraser, .Blur, .Dodge, .Clone, .Line:
+	case .Brush, .Oil, .Watercolor, .Smudge, .Blender, .Eraser, .Blur, .Dodge, .Clone, .Line:
 		return true
 	}
 	return false
@@ -429,6 +466,7 @@ rand_f :: proc(s: ^u64) -> f32 {
 }
 
 brush_init :: proc() {
+	brush_art_init()
 	brush_presets_init()
 	// a few octaves of smooth value noise + fine fibre noise
 	s: u64 = 0x1234567
@@ -481,6 +519,11 @@ Dab :: struct {
 	dist:  f32, // distance along the stroke
 	dir:   Vec2,
 	press: f32,
+	step:  f32, // Blend tool: how far from the dab before
+	rot:   f32, // extra turn of the tip, in radians (angle jitter)
+	// a mirrored copy: how far the tip is turned with it, and whether it is flipped over
+	turn:  f32,
+	flip:  bool,
 }
 
 Stroke :: struct {
@@ -528,6 +571,11 @@ Stroke :: struct {
 	wc_wrap:    bool, // tiled mode: the paint spreads across the canvas edges
 	wc_noise_x: int,
 	wc_noise_y: int,
+	// texture brushes: the pictures in use, found once per stroke
+	tip_img:    ^Brush_Img,
+	tex_img:    ^Brush_Img,
+	// blend tool (blender.odin)
+	bl:         Bl_Stroke,
 }
 
 stroke: Stroke
@@ -543,6 +591,12 @@ clone_realign: bool
 
 stroke_uses_mask :: proc(t: Tool) -> bool {
 	return t == .Brush || t == .Eraser || t == .Clone || t == .Watercolor
+}
+
+// Tools that need `stroke_mask` ready and cleared after the stroke; the Blend tool only keeps where it went in it.
+@(private = "file")
+stroke_keeps_mask :: proc(t: Tool) -> bool {
+	return stroke_uses_mask(t) || t == .Blender
 }
 
 // Start a stroke at canvas position p. Returns false if the layer can't be painted.
@@ -585,6 +639,9 @@ stroke_begin :: proc(tool: Tool, p: Vec2, color: Color) -> bool {
 		s.b.pressure = .Pen
 		s.pen_p = max(pen.pressure, 0.05)
 	}
+	s.tip_img = s.b.tip == .Image ? brush_img_get(s.b.tip_id) : nil
+	s.tex_img = s.b.grain > 0 ? texture_for(s.b.tex_id, s.b.tex_scale) : nil
+	if s.b.tip == .Image && s.tip_img == nil do s.b.tip = .Round // its picture is gone (a brush deleted from the library)
 	s.target, s.empty, s.is_mask = doc_target(d)
 	s.lock_alpha = !s.is_mask && d.layers[d.active_layer].lock_alpha
 	if t == .Brush || t == .Oil || t == .Watercolor {
@@ -622,7 +679,7 @@ stroke_begin :: proc(tool: Tool, p: Vec2, color: Color) -> bool {
 	s.last_mid = p
 	append(&s.pts, p)
 	s.last_dab_t = ui.time
-	if stroke_uses_mask(t) {
+	if stroke_keeps_mask(t) {
 		if stroke_mask_w != d.w || stroke_mask_h != d.h {
 			delete(stroke_mask)
 			stroke_mask = make([]f32, d.w * d.h)
@@ -643,7 +700,7 @@ stroke_begin :: proc(tool: Tool, p: Vec2, color: Color) -> bool {
 	}
 	// wet media buffers
 	if t == .Oil || t == .Smudge {
-		cr := int(f32(s.b.size) * 0.5 * (1 + f32(s.b.scatter) / 100)) + 3
+		cr := int(f32(s.b.size) * 0.5 * (s.tip_img != nil ? math.SQRT_TWO : 1) * (1 + f32(s.b.scatter) / 100)) + 3
 		side := 2 * cr + 1
 		if len(s.carry) < side * side {
 			delete(s.carry)
@@ -665,6 +722,7 @@ stroke_begin :: proc(tool: Tool, p: Vec2, color: Color) -> bool {
 		}
 	}
 	if t == .Watercolor do wc_begin(s)
+	if t == .Blender do bl_begin(s)
 	// the first dab
 	stroke_dab_at(p, 0, Vec2{1, 0})
 	if t == .Watercolor do wc_flush(s)
@@ -808,7 +866,9 @@ stroke_dab_at :: proc(p: Vec2, dist: f32, dir: Vec2) {
 		rad := math.sqrt(rand_f(&s.rng)) * f32(b.size) * f32(b.scatter) / 100
 		pos += Vec2{math.cos(ang), math.sin(ang)} * rad
 	}
-	dab := Dab{pos.x, pos.y, r, a, dist, dir, stroke_pressure(s, dist)}
+	dab := Dab{x = pos.x, y = pos.y, r = r, a = a, dist = dist, dir = dir, press = stroke_pressure(s, dist)}
+	if s.tool == .Blender do dab.step, s.bl.dist = dist - s.bl.dist, dist
+	if b.angle_jitter > 0 do dab.rot = (rand_f(&s.rng) - 0.5) * math.TAU * f32(b.angle_jitter) / 100
 	if stroke_uses_mask(s.tool) && b.pressure == .Taper {
 		append(&s.dabs, dab)
 	}
@@ -838,7 +898,8 @@ stroke_end :: proc() {
 		}
 	}
 	if s.tool == .Watercolor do wc_flush(s)
-	if stroke_uses_mask(s.tool) {
+	if s.tool == .Blender do bl_end(s)
+	if stroke_keeps_mask(s.tool) {
 		b := box_clip(s.box, d.w, d.h)
 		for y in b.y0 ..< b.y1 {
 			row := stroke_mask[y * d.w:][b.x0:b.x1]
@@ -884,6 +945,7 @@ Tip_Eval :: struct {
 	cx, cy:     f32,
 	r, inv_r:   f32,
 	ca, sa:     f32, // rotation
+	flip:       f32, // -1 in a mirrored copy: the tip is flipped over
 	inv_round:  f32,
 	hard:       f32,
 	tip:        Brush_Tip,
@@ -891,6 +953,12 @@ Tip_Eval :: struct {
 	bristles:   f32,
 	dry:        f32, // 0 = wet, 1 = bone dry (bristle drop-out)
 	small:      f32, // alpha scale for sub-pixel brushes
+	cut:        bool, // the grain cuts into the dab instead of thinning it
+	rub:        bool, // ... crisply (textures; the Chalk tip has its own softer way)
+	img:        ^Img_Level, // Image tip: the picture at about the brush's size
+	img_s:      f32, // its pixels per canvas pixel
+	tex:        ^Img_Level, // the texture at about its size on the canvas; nil: the plain paper
+	tex_s:      f32,
 }
 
 tip_setup :: proc(s: ^Stroke, dab: Dab, r: f32) -> Tip_Eval {
@@ -905,15 +973,29 @@ tip_setup :: proc(s: ^Stroke, dab: Dab, r: f32) -> Tip_Eval {
 	}
 	e.r = rr
 	e.inv_r = 1 / rr
-	ang := f32(b.angle) * math.PI / 180
-	if b.follow {
-		ang += math.atan2(dab.dir.y, dab.dir.x)
-	}
+	ang := f32(b.angle) * math.PI / 180 + dab.rot
+	if dab.flip do ang = -ang
+	// (a mirrored copy's direction is mirrored already)
+	ang += b.follow ? math.atan2(dab.dir.y, dab.dir.x) : dab.turn
 	e.ca, e.sa = math.cos(ang), math.sin(ang)
 	e.inv_round = 100 / f32(clamp(b.roundness, 5, 100))
 	e.hard = f32(b.hardness) / 100
 	e.tip = b.tip
 	e.grain = f32(b.grain) / 100
+	e.cut = b.tip == .Chalk || b.tex_cut
+	e.rub = b.tex_cut
+	e.flip = dab.flip ? -1 : 1
+	if s.tip_img != nil {
+		// the picture's longer side spans the brush
+		e.img = brush_img_level(s.tip_img, 2 * rr)
+		e.img_s = f32(max(e.img.w, e.img.h)) / (2 * rr)
+	}
+	if s.tex_img != nil {
+		full := f32(max(s.tex_img.w, s.tex_img.h))
+		side := full * f32(b.tex_scale) / 100
+		e.tex = brush_img_level(s.tex_img, side)
+		e.tex_s = f32(max(e.tex.w, e.tex.h)) / side
+	}
 	e.bristles = b.tip == .Bristle ? f32(max(b.bristles, 40)) / 100 : f32(b.bristles) / 100
 	if s.tool != .Oil && b.tip != .Bristle {
 		e.bristles = 0
@@ -922,30 +1004,48 @@ tip_setup :: proc(s: ^Stroke, dab: Dab, r: f32) -> Tip_Eval {
 	return e
 }
 
+// How far from its centre a tip reaches, in canvas pixels.
+tip_reach :: proc(e: ^Tip_Eval) -> f32 {
+	return e.r * max(e.inv_round, 1) * (e.img != nil ? math.SQRT_TWO : 1) + 2
+}
+
+// Does the tip keep its texture where dabs overlap (rather than filling in)?
+tip_textured :: proc(e: ^Tip_Eval) -> bool {
+	return e.bristles > 0 || (e.cut && e.grain > 0)
+}
+
 tip_alpha :: #force_inline proc(e: ^Tip_Eval, s: ^Stroke, x, y: int) -> f32 {
 	dx := f32(x) + 0.5 - e.cx
 	dy := f32(y) + 0.5 - e.cy
 	// rotate into tip space: u along the tip axis, v across it
 	u := (dx * e.ca + dy * e.sa) * e.inv_round
-	v := -dx * e.sa + dy * e.ca
+	v := (-dx * e.sa + dy * e.ca) * e.flip
 	d: f32
-	if e.tip == .Flat {
-		// squircle: flat sides with rounded corners
-		au, av := abs(u) * e.inv_r, abs(v) * e.inv_r
-		d = math.pow(au * au * au * au + av * av * av * av, 0.25)
-	} else {
-		d = math.sqrt(u * u + v * v) * e.inv_r
-	}
-	// anti-aliased edge one pixel wide
-	edge := clamp((1 - d) * e.r + 0.5, 0, 1)
-	if edge <= 0 {
-		return 0
-	}
 	a: f32 = 1
+	edge: f32 = 1
+	if e.img != nil {
+		a = img_at(e.img, u * e.img_s, v * e.img_s)
+		if a <= 0 do return 0
+		// hardness below 100 fades the picture towards its corners
+		d = math.sqrt(u * u + v * v) * e.inv_r / math.SQRT_TWO
+	} else {
+		if e.tip == .Flat {
+			// squircle: flat sides with rounded corners
+			au, av := abs(u) * e.inv_r, abs(v) * e.inv_r
+			d = math.pow(au * au * au * au + av * av * av * av, 0.25)
+		} else {
+			d = math.sqrt(u * u + v * v) * e.inv_r
+		}
+		// anti-aliased edge one pixel wide
+		edge = clamp((1 - d) * e.r + 0.5, 0, 1)
+		if edge <= 0 {
+			return 0
+		}
+	}
 	if d > e.hard {
 		t := clamp((d - e.hard) / max(1 - e.hard, 0.001), 0, 1)
-		a = (1 - t * t)
-		a *= a
+		f := (1 - t * t)
+		a *= f * f
 	}
 	a *= edge * e.small
 	if e.bristles > 0 {
@@ -960,8 +1060,11 @@ tip_alpha :: #force_inline proc(e: ^Tip_Eval, s: ^Stroke, x, y: int) -> f32 {
 		a *= 1 - e.bristles + e.bristles * st
 	}
 	if e.grain > 0 {
-		g := grain_at(x, y)
-		if e.tip == .Chalk {
+		g := e.tex != nil ? img_tiled(e.tex, (f32(x) + 0.5) * e.tex_s, (f32(y) + 0.5) * e.tex_s) : grain_at(x, y)
+		if e.rub {
+			// a texture's high points catch the paint, crisply; the stronger the texture, the fewer of them
+			a = clamp((a - (1 - g) * e.grain * 1.6) * 4, 0, 1)
+		} else if e.cut {
 			// grain cuts into the dab: only the paper's peaks catch pigment at low coverage
 			a = clamp((a - (1 - g) * e.grain) * (1 + e.grain), 0, 1)
 		} else {
@@ -990,6 +1093,8 @@ dab_apply :: proc(s: ^Stroke, dab: Dab) {
 		p := affine_apply(m, Vec2{dab.x, dab.y})
 		c.x, c.y = p.x, p.y
 		c.dir = vnorm(Vec2{m.a * dab.dir.x + m.b * dab.dir.y, m.c * dab.dir.x + m.d * dab.dir.y})
+		c.turn = math.atan2(m.c, m.a)
+		c.flip = m.a * m.d - m.b * m.c < 0
 		s.paint_left = left
 		if k > 0 {
 			s.carry, s.mcarry[k] = s.mcarry[k], s.carry
@@ -1009,6 +1114,10 @@ dab_apply :: proc(s: ^Stroke, dab: Dab) {
 @(private = "file")
 dab_apply_wrapped :: proc(s: ^Stroke, dab: Dab) {
 	d := doc
+	if s.tool == .Blender {
+		dab_blender(s, dab) // (it wraps around the canvas itself)
+		return
+	}
 	// seamless mode: stamp the dab on every wrapped copy that reaches into the canvas
 	if seamless_mode && (s.tool == .Brush || s.tool == .Eraser || s.tool == .Clone || s.tool == .Blur || s.tool == .Dodge || s.tool == .Watercolor) {
 		w, h := f32(d.w), f32(d.h)
@@ -1048,7 +1157,7 @@ dab_apply_one :: proc(s: ^Stroke, dab: Dab) {
 		if b.p_opacity do alpha *= press
 	}
 	e := tip_setup(s, dab, r)
-	reach := e.r * max(e.inv_round, 1) + 2
+	reach := tip_reach(&e)
 	box := box_clip(Box{int(math.floor(dab.x - reach)), int(math.floor(dab.y - reach)), int(math.ceil(dab.x + reach)) + 1, int(math.ceil(dab.y + reach)) + 1}, d.w, d.h)
 	if s.tool == .Oil || s.tool == .Smudge {
 		// wet buffers are indexed by offset from the dab centre
@@ -1062,7 +1171,11 @@ dab_apply_one :: proc(s: ^Stroke, dab: Dab) {
 	s.box = box_union(s.box, box)
 	switch s.tool {
 	case .Brush, .Eraser, .Clone:
-		dab_masked(s, &e, box, alpha * f32(b.flow) / 100)
+		if s.tool == .Brush && b.tip_color && !s.is_mask && s.tip_img != nil && s.tip_img.has_color {
+			dab_stamp(s, &e, box, alpha * f32(b.flow) / 100)
+		} else {
+			dab_masked(s, &e, box, alpha * f32(b.flow) / 100)
+		}
 	case .Watercolor:
 		dab_watercolor(s, &e, box, alpha * f32(b.flow) / 100)
 	case .Oil:
@@ -1075,7 +1188,7 @@ dab_apply_one :: proc(s: ^Stroke, dab: Dab) {
 		dab_blur(s, &e, box, alpha)
 	case .Dodge:
 		dab_dodge(s, &e, box, alpha)
-	case .Bucket, .Gradient, .Picker, .Text, .Select_Rect, .Select_Ellipse, .Lasso, .Wand, .Smart_Select, .Move, .Transform, .Crop, .Hand, .Zoom, .Line, .Grid, .Mirror, .Perspective, .Seamless:
+	case .Bucket, .Gradient, .Picker, .Text, .Select_Rect, .Select_Ellipse, .Lasso, .Wand, .Smart_Select, .Move, .Transform, .Crop, .Hand, .Zoom, .Line, .Grid, .Mirror, .Perspective, .Seamless, .Blender:
 	}
 	doc_dirty(d, box)
 }
@@ -1087,7 +1200,7 @@ dab_masked :: proc(s: ^Stroke, e: ^Tip_Eval, box: Box, flow: f32) {
 	d := doc
 	w := d.w
 	opacity := f32(s.b.opacity) / 100
-	textured := e.bristles > 0 || (e.tip == .Chalk && e.grain > 0)
+	textured := tip_textured(e)
 	g := s.target
 	for ty in box.y0 / TILE ..= (box.y1 - 1) / TILE {
 		for tx in box.x0 / TILE ..= (box.x1 - 1) / TILE {
@@ -1145,6 +1258,34 @@ dab_masked :: proc(s: ^Stroke, e: ^Tip_Eval, box: Box, flow: f32) {
 					t.pix[li] = res
 				}
 			}
+		}
+	}
+}
+
+// Brush with a picture tip in its own colors: each dab is stamped over what is there, as leaves fall on leaves.
+dab_stamp :: proc(s: ^Stroke, e: ^Tip_Eval, box: Box, flow: f32) {
+	d := doc
+	k := flow * f32(s.b.opacity) / 100
+	for y in box.y0 ..< box.y1 {
+		for x in box.x0 ..< box.x1 {
+			a := tip_alpha(e, s, x, y) * k * f32(sel_at(d, y * d.w + x)) / 255
+			if a <= 0.002 do continue
+			dx, dy := f32(x) + 0.5 - e.cx, f32(y) + 0.5 - e.cy
+			u := (dx * e.ca + dy * e.sa) * e.inv_round
+			v := (-dx * e.sa + dy * e.ca) * e.flip
+			c := img_color_at(e.img, u * e.img_s, v * e.img_s)
+			o := tiles_get(s.target, x, y, s.empty)
+			res: Color
+			switch {
+			case s.blend != .Normal:
+				res = blend_px(o, c, a, s.blend)
+				if s.lock_alpha do res.a = o.a
+			case s.lock_alpha:
+				res = lock_mix(o, c, a)
+			case:
+				res = over_px(o, c, a)
+			}
+			tiles_set(s.target, x, y, res, s.empty)
 		}
 	}
 }
